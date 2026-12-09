@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { STORE_NAME } from '../config/brand.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
 // eslint-disable-next-line no-control-regex
@@ -34,7 +35,7 @@ function wrap(line, columns) {
 export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
   const separator = '-'.repeat(columns);
   const lines = [
-    'CREPE MANIA',
+    STORE_NAME.toUpperCase(),
     ...(secondCopy ? ['*** 2ª VIA ***'] : []),
     separator,
     `PEDIDO #${order.id}`,

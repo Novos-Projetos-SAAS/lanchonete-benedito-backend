@@ -1,5 +1,6 @@
 import { createSign } from 'node:crypto';
 import { env } from '../config/env.js';
+import { STORE_NAME } from '../config/brand.js';
 import { getDb } from '../database/connection.js';
 import { OrderRepository } from '../repositories/orderRepository.js';
 import { auditService } from './auditService.js';
@@ -29,7 +30,7 @@ export async function lockPrintOrder(trx, job, { skipLocked = false, requireRele
 }
 
 export function formatPrintTest(snapshot) {
-  return `CREPE MANIA\nTESTE DE IMPRESSAO\n${new Date(snapshot.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789\n\n`;
+  return `${STORE_NAME.toUpperCase()}\nTESTE DE IMPRESSAO\n${new Date(snapshot.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789\n\n`;
 }
 
 const QZ_SAFE_DEFAULT_OPTIONS = Object.freeze({

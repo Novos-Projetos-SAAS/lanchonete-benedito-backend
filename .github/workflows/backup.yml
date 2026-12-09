@@ -1,21 +1,18 @@
 name: Database Automático Backup
 
 on:
-  schedule:
-    # 04:27 BRT = 07:27 UTC
-    - cron: "27 7 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: crepe-mania-postgres-backup
+  group: lanchonete-benedito-postgres-backup
   cancel-in-progress: false
 
 jobs:
   backup:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'Novos-Projetos-SAAS/lanchonete-benedito-backend' && github.ref == 'refs/heads/main' && vars.BENEDITO_BACKUP_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -25,12 +22,12 @@ jobs:
     steps:
       - name: Validar configuração
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
-          HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}
+          DATABASE_URL: ${{ secrets.BENEDITO_DATABASE_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.BENEDITO_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.BENEDITO_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.BENEDITO_R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.BENEDITO_R2_BUCKET_NAME }}
+          HEALTHCHECKS_URL: ${{ secrets.BENEDITO_HEALTHCHECKS_URL }}
         run: |
           set -euo pipefail
           for key in DATABASE_URL R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME HEALTHCHECKS_URL; do
@@ -39,14 +36,14 @@ jobs:
               exit 1
             fi
           done
-          if [[ "$R2_BUCKET_NAME" != "crepe-mania-backup" ]]; then
-            echo "::error::Configure o bucket exclusivo crepe-mania-backup."
+          if [[ "$R2_BUCKET_NAME" != "lanchonete-benedito-backup" ]]; then
+            echo "::error::Configure o bucket exclusivo lanchonete-benedito-backup."
             exit 1
           fi
 
       - name: Preparar ambiente PostgreSQL
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.BENEDITO_DATABASE_URL }}
           PGCONNECT_TIMEOUT: "30"
         run: |
           set -euo pipefail
@@ -80,15 +77,15 @@ jobs:
 
       - name: Gerar e validar backup PostgreSQL
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.BENEDITO_DATABASE_URL }}
           PGCONNECT_TIMEOUT: "30"
         run: |
           set -euo pipefail
           umask 077
-          work_dir="$RUNNER_TEMP/crepe-mania-backup"
+          work_dir="$RUNNER_TEMP/lanchonete-benedito-backup"
           mkdir -p "$work_dir"
           read -r timestamp date_path < <(date -u '+%Y-%m-%d_%H-%M-%S %Y/%m')
-          filename="backup-crepe-mania-${timestamp}.dump.gz"
+          filename="backup-lanchonete-benedito-${timestamp}.dump.gz"
           "$PG_BIN/pg_dump" --dbname="$DATABASE_URL" --no-password \
             --format=custom --file="$work_dir/backup.dump"
           test -s "$work_dir/backup.dump"
@@ -111,14 +108,14 @@ jobs:
 
       - name: Enviar backup para Cloudflare R2
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BENEDITO_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BENEDITO_R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           AWS_PAGER: ""
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_ACCOUNT_ID: ${{ secrets.BENEDITO_R2_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.BENEDITO_R2_BUCKET_NAME }}
         run: |
           set -euo pipefail
           endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
@@ -141,7 +138,7 @@ jobs:
       - name: Notificar sucesso
         if: success()
         env:
-          HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}
+          HEALTHCHECKS_URL: ${{ secrets.BENEDITO_HEALTHCHECKS_URL }}
         run: |
           curl --fail --silent --show-error --output /dev/null \
             --connect-timeout 10 --max-time 30 --retry 3 "${HEALTHCHECKS_URL%/}"
@@ -149,7 +146,7 @@ jobs:
       - name: Notificar falha
         if: failure()
         env:
-          HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}
+          HEALTHCHECKS_URL: ${{ secrets.BENEDITO_HEALTHCHECKS_URL }}
         run: |
           if [[ -z "$HEALTHCHECKS_URL" ]]; then
             echo "::warning::HEALTHCHECKS_URL ausente; não foi possível notificar a falha."
@@ -160,4 +157,4 @@ jobs:
 
       - name: Limpar arquivos temporários
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/crepe-mania-backup"
+        run: rm -rf -- "$RUNNER_TEMP/lanchonete-benedito-backup"

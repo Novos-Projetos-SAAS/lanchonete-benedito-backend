@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
+import { STORE_SLUG } from '../config/brand.js';
 import { InfinitepayRepository } from '../repositories/infinitepayRepository.js';
 import { InfinitepayClient, providerUrl } from '../payments/infinitepayClient.js';
 import { decryptApiKey, encryptionKey } from '../payments/infinitepayCredentials.js';
@@ -58,7 +59,7 @@ export class InfinitepayPaymentService {
     const total = decimalToCents(order.total);
     if (total < 100) throw new AppError('Checkout online exige pelo menos R$ 1,00.', 422, 'INFINITEPAY_MINIMUM_AMOUNT');
     const id = randomUUID();
-    const nsu = `crepe-mania-${id}`;
+    const nsu = `${STORE_SLUG}-${id}`;
     const expires = new Date(Date.now() + 24 * 60 * 60000);
     const items = checkoutItems(order, priced);
     const customer = { name: order.cliente_nome, phone_number: checkoutPhone(order.cliente_telefone), ...(email ? { email } : {}) };

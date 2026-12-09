@@ -1,15 +1,7 @@
-# Publicar novo repositório na organização
+# Publicar o backend Benedito
 
-O repositório deve ser criado **vazio** em `Novos-Projetos-SAAS` com o nome `crepe-mania-backend` (não use template nem inicialize README, pois já existe neste código).
+Confirme que `origin` aponta para `Novos-Projetos-SAAS/lanchonete-benedito-backend` e que o push do `upstream` está desabilitado. Atualize a referência remota, revise os commits e verifique se é possível avançar a `main` por fast-forward.
 
-No terminal, dentro da pasta extraída de `crepe-mania-backend`:
+Com a `main` limpa e validada, execute `git push origin main:main`. No Windows, `publicar-backend.ps1` verifica o destino e a branch antes do push. Se a proteção rejeitar o push direto, use o fluxo de pull request da organização.
 
-```bash
-git init -b main
-git add .
-git commit -m "feat: iniciar Crepe Mania a partir da base Shirley"
-git remote add origin https://github.com/Novos-Projetos-SAAS/crepe-mania-backend.git
-git push -u origin main
-```
-
-Não coloque `.env` / `.env.local`, credenciais, bancos ou `node_modules` no commit (as regras do `.gitignore` foram mantidas). O push exige autenticação GitHub e permissão de escrita na organização. Publicar no GitHub **não equivale** a fazer deploy no Render/Vercel; são etapas separadas.
+Compare o SHA local com a `main` remota e consulte os workflows. A configuração de hospedagem exige autorização e validações próprias.

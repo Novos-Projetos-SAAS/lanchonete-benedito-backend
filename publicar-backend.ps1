@@ -1,67 +1,28 @@
-﻿# Execute este script dentro da pasta RAIZ do backend.
-# Requisitos: Git para Windows e autenticacao no GitHub.
 $ErrorActionPreference = 'Stop'
-$repo = 'crepe-mania-backend'
-$remoteEsperado = 'https://github.com/Novos-Projetos-SAAS/' + $repo + '.git'
-$raiz = $PSScriptRoot
+$destino = 'https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend'
 
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    throw 'Git nao encontrado. Instale o Git para Windows antes de continuar.'
-}
-if (-not (Test-Path -LiteralPath (Join-Path $raiz 'package.json'))) {
-    throw 'package.json nao encontrado. Coloque este script na raiz do projeto, junto com package.json e src.'
-}
-
-Push-Location -LiteralPath $raiz
+Push-Location -LiteralPath $PSScriptRoot
 try {
-    if (-not (Test-Path -LiteralPath '.git')) {
-        & git init -b main
-        if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel inicializar o Git.' }
+    $fetchUrl = & git remote get-url origin
+    if ($LASTEXITCODE -ne 0) { throw 'Configure o origin do backend Benedito.' }
+    $pushUrls = @(& git remote get-url --push --all origin)
+    if ($LASTEXITCODE -ne 0) { throw 'Confira a URL de push do origin.' }
+    $urls = @($fetchUrl) + $pushUrls
+    $urls = @($urls | ForEach-Object { $_ -replace '^git@github.com:', 'https://github.com/' -replace '\.git$', '' })
+    if ($urls.Count -ne 2 -or @($urls | Where-Object { $_ -ne $destino }).Count) {
+        throw 'O origin precisa apontar exclusivamente para o backend Benedito.'
     }
 
-    $remotes = @(& git remote)
-    if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel verificar os remotes Git.' }
-    if ($remotes -contains 'origin') {
-        $urlAtual = (& git remote get-url origin).Trim()
-        if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel ler o remote origin.' }
-        $atualNormalizada = $urlAtual -replace '^git@github.com:', 'https://github.com/' -replace '\.git$', ''
-        $esperadaNormalizada = $remoteEsperado -replace '\.git$', ''
-        if ($atualNormalizada -ine $esperadaNormalizada) {
-            throw "O remote origin aponta para OUTRO repositorio: $urlAtual. Nada foi publicado."
-        }
-    } else {
-        & git remote add origin $remoteEsperado
-        if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel configurar o remote origin.' }
+    $branch = & git branch --show-current
+    $status = & git status --porcelain
+    if ($LASTEXITCODE -ne 0 -or $branch -ne 'main' -or $status) {
+        throw 'Publique apenas a branch main validada, com a árvore de trabalho limpa.'
     }
 
-    & git branch -M main
-    if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel selecionar a branch main.' }
+    & git push origin main:main
+    if ($LASTEXITCODE -ne 0) { throw 'Push rejeitado. Confira autenticação, proteção e divergências da main.' }
 
-    # Inclui os arquivos da pasta atual e subpastas, respeitando o .gitignore.
-    & git add -A
-    if ($LASTEXITCODE -ne 0) { throw 'Falha ao adicionar arquivos ao Git.' }
-
-    & git diff --cached --quiet
-    $diffStatus = $LASTEXITCODE
-    if ($diffStatus -eq 1) {
-        & git commit -m 'feat: publicacao inicial Crepe Mania'
-        if ($LASTEXITCODE -ne 0) {
-            throw 'Falha no commit. Confira git config user.name e git config user.email.'
-        }
-    } elseif ($diffStatus -ne 0) {
-        throw 'Falha ao verificar alteracoes do Git.'
-    } else {
-        Write-Host 'Sem alteracoes novas para commitar.'
-    }
-
-    # Nao usa --force: se houver commits remotos inesperados, o Git interrompe.
-    & git push -u origin main
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Falha no push. Confirme autenticacao/permissoes e se o repositorio remoto nao tem commits divergentes.'
-    }
-
-    Write-Host "PUBLICADO: https://github.com/Novos-Projetos-SAAS/$repo"
-    Write-Host 'Os arquivos foram enviados diretamente para a raiz do repositorio.'
+    Write-Host "PUBLICADO: $destino"
 } finally {
     Pop-Location
 }

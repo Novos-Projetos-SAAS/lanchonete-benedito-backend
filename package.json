@@ -1,8 +1,8 @@
 {
-  "name": "crepe-mania-backend",
+  "name": "lanchonete-benedito-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "API de pedidos, delivery e administracao da Crepe Mania",
+  "description": "API de pedidos, entrega e administração da Lanchonete Benedito",
   "type": "module",
   "engines": {
     "node": ">=22 <25"

@@ -38,7 +38,7 @@ export async function readDatabaseIdentity(databaseUrl, { clientFactory } = {}) 
       connectionString: databaseUrl,
       connectionTimeoutMillis: 10000,
       query_timeout: 10000,
-      application_name: 'crepe_mania_test_guard',
+      application_name: 'lanchonete_benedito_test_guard',
     });
   try {
     await client.connect();

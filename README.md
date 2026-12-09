@@ -1,53 +1,41 @@
-# Crepe Mania — Backend
+# Lanchonete Benedito
 
-Clone independente da API **Lanchonete Shirley**, adaptado para **Crepe Mania** (Luiziânia/SP), mantendo pedidos públicos, painel administrativo, login/convites/permissões, adicionais, relatórios, auditoria, notificações, Socket.IO, InfinitePay opcional e fila de impressão.
+API de cardápio, pedidos públicos, PDV e administração. O backend usa Node.js 22–24, Express 5, Knex/PostgreSQL 15+, Socket.IO e Vitest. As rotas `/api/v1` separam acesso público, autenticação e administração com permissões. O sistema também fornece relatórios, auditoria, impressão e integrações opcionais de pagamento e notificações.
 
-**Atenção:** esta entrega é código-fonte preparado, **não é implantação homologada em produção**. Não execute migrations no banco da Shirley: crie uma base PostgreSQL exclusiva da Crepe Mania.
+## Execução local
 
-## Pré-requisitos
-
-- Node.js 22.x, npm, PostgreSQL 15+ (ou Neon isolado).
-- `DATABASE_URL` exclusivo para Crepe Mania.
-- `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` forte (mín. 12 caracteres, maiúscula, minúscula e número), `JWT_SECRET` seguro.
-
-## Instalação do zero
+Crie um banco PostgreSQL vazio exclusivo do Benedito. Para a suíte de integração, crie outro banco vazio e mantenha TLS autorizado nas duas conexões.
 
 ```bash
 npm ci
 cp .env.example .env
-# Edite as variáveis obrigatórias da .env, especialmente DATABASE_URL, ADMIN_* e JWT_SECRET.
+# Preencha DATABASE_URL, JWT_SECRET e ADMIN_NAME/EMAIL/PASSWORD.
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-No PowerShell: `Copy-Item .env.example .env`.
+No PowerShell, use `Copy-Item .env.example .env`. Gere um `JWT_SECRET` exclusivo com pelo menos 32 caracteres. A senha inicial exige 12 caracteres, maiúscula, minúscula e número. Configure `ALLOWED_ORIGINS` com a origem exata do frontend. Deixe `COOKIE_DOMAIN` vazio para restringir as sessões ao host da API. Em desenvolvimento e homologação, use hosts e credenciais exclusivos.
 
-**Importante:** `npm run db:migrate` aplica **46 migrations** em sequência numérica `001`–`046`. O banco é criado vazio antes desta etapa. `npm run db:seed` aplica **14 seeds** `001`–`014` em ordem através de runner com registro de checksums. Você também pode usar `npm run db:deploy` (migrations + seeds). **Não** use `knex seed:run`.
+A API local usa `http://localhost:3333/api/v1`. Consulte `/api/v1/health`, `/api/v1/ready` e `/docs`. Use essa API no frontend Benedito. A loja começa fechada, com catálogo vazio. Cadastre as categorias, os produtos e os horários no painel antes de aceitar pedidos.
 
-Migrations `011`, `012`, `031`, `035` são etapas históricas intencionalmente vazias, pois tratavam exclusivamente de seleção de pães ou seus relatórios. O esquema final **não contém tabelas de pães**, e pedidos usam somente produto + adicionais opcionais. **Não use estas migrations para atualizar o banco original da Shirley**, cujos checksums e nomes são diferentes.
+As 46 migrations históricas são aplicadas na sequência original. O runner instala dez seeds versionadas de estrutura e configuração do Benedito. O catálogo e as imagens comerciais do sistema de origem ficam restritos ao histórico de seeds.
 
-O seed `004` cria 11 categorias; o `011` cadastra **75 produtos referenciais, todos desativados e sem preço**, porque as imagens do cliente apresentam informações comerciais não confirmadas. Insira preços, revise produtos e habilite-os pelo painel antes de abrir a loja. O seed não herda pedidos, clientes, usuários ou dados da Shirley. A loja inicia fechada.
-
-## Desenvolvimento e verificações
+## Validação
 
 ```bash
-npm run check:source # audita numeração e catálogo sem acessar o banco
 npm run lint
 npm run test:unit
-npm run test:integration  # teste de inventário; requer DATABASE_TEST_URL e RUN_DB_INTEGRATION=true
 npm run db:migrate:status
 npm run db:seed:status
+# Com os dois bancos isolados e RUN_DB_INTEGRATION=true no processo:
+npm run test:integration
 ```
 
-API local: `http://localhost:3333`, prefixo `/api/v1`, saúde `/api/v1/health` e documentação `/docs`. Configure `ALLOWED_ORIGINS` com a URL real do frontend.
+O backend executa diretamente os módulos JavaScript com `npm start`. Veja os requisitos do [banco e da suíte de integração](docs/INSTALACAO_ZERO.md).
 
-## Hospedagem
+## Publicação
 
-- Render: build `npm ci && npm run db:migrate && npm run db:seed`; start `npm start`.
-- Configure `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET`, `ALLOWED_ORIGINS`, `APP_PUBLIC_URL`, `ADMIN_*` e demais secrets **no ambiente da hospedagem**, nunca no repositório.
-- Confira o banco exclusivo, CORS/cookies, origem pública, migrações e health checks antes de liberar tráfego.
-- Recursos R2, Web Push, InfinitePay e impressão necessitam configuração adicional; mantê-los desabilitados até homologar.
-- O protocolo externo `shirleyprint://` foi preservado em uma rota de pareamento **por compatibilidade com o aplicativo Android legado**. O código-fonte do aplicativo Android não foi fornecido e deve ser adaptado/reinstalado separadamente antes de habilitar impressão automática.
+Publicação de código segue o fluxo descrito em [PUBLICAR_GITHUB.md](PUBLICAR_GITHUB.md). Em hospedagem autorizada, configure `NODE_ENV=production`, `APP_PUBLIC_URL`, os segredos e a origem do frontend no serviço. Execute migrations e seeds no banco exclusivo antes de liberar tráfego.
 
-Mais detalhes em `docs/INSTALACAO_ZERO.md` e `docs/CATALOGO_INICIAL.md`.
+Habilite InfinitePay, Web Push, R2, QZ ou impressão Android somente com configuração própria e homologação. O aplicativo Android precisa de adaptação separada. O [backup](docs/BACKUP.md) requer acionamento manual e credenciais próprias.

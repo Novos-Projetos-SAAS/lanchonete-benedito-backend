@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { STORE_SLUG } from '../config/brand.js';
 import { AuthRepository } from '../repositories/authRepository.js';
 import { AppError } from '../utils/AppError.js';
 import { randomToken, sha256 } from '../utils/crypto.js';
@@ -17,7 +18,7 @@ export class AuthService {
   }
 
   accessToken(user, sessionId) {
-    return jwt.sign({ sub: String(user.id), sid: sessionId }, this.requireSecret(), { expiresIn: env.ACCESS_TOKEN_TTL, issuer: 'crepe-mania', audience: 'admin' });
+    return jwt.sign({ sub: String(user.id), sid: sessionId }, this.requireSecret(), { expiresIn: env.ACCESS_TOKEN_TTL, issuer: STORE_SLUG, audience: 'admin' });
   }
 
   async login(email, password) {
@@ -43,7 +44,7 @@ export class AuthService {
   async authenticate(accessToken) {
     if (!accessToken) throw new AppError('Autenticacao necessaria.', 401, 'UNAUTHENTICATED');
     let payload;
-    try { payload = jwt.verify(accessToken, this.requireSecret(), { issuer: 'crepe-mania', audience: 'admin' }); }
+    try { payload = jwt.verify(accessToken, this.requireSecret(), { issuer: STORE_SLUG, audience: 'admin' }); }
     catch { throw new AppError('Sessao invalida ou expirada.', 401, 'INVALID_SESSION'); }
     const [user, session] = await Promise.all([
       this.repository.findActiveUserWithPermissions(payload.sub),

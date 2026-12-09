@@ -20,8 +20,21 @@ export const seedFiles = [
   '016_imagens_novos_produtos.js',
 ];
 
+export const beneditoSeedFiles = [
+  '001_niveis_acesso.js',
+  '002_permissoes.js',
+  '003_metodos_pagamento.js',
+  '007_admin_inicial.js',
+  '008_permissoes_etapa_2.js',
+  '009_permissoes_convites.js',
+  '010_catalogo_relatorios.js',
+  '013_permissoes_infinitepay.js',
+  '014_configuracao_infinitepay_desabilitada.js',
+  '017_configuracoes_benedito.js',
+];
+
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {
-  return Promise.all(seedFiles.map(async (file) => {
+  return Promise.all(beneditoSeedFiles.map(async (file) => {
     const url = new URL(file, baseUrl);
     const source = await readFile(url);
     return { file, url, ...seedChecksums(source) };

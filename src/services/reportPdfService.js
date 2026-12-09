@@ -1,9 +1,10 @@
 import PDFDocument from 'pdfkit';
 import { DateTime } from 'luxon';
+import { STORE_NAME } from '../config/brand.js';
 
 const COLORS = {
-  text: '#202124', muted: '#667085', border: '#D7DCE2', stripe: '#F7F8FA',
-  header: '#F1E9E6', accent: '#B33A2B', white: '#FFFFFF',
+  text: '#000000', muted: '#667085', border: '#D7DCE2', stripe: '#FEF0EF',
+  header: '#FFB100', accent: '#B80C09', white: '#FFFFFF',
 };
 
 const moneyFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -50,7 +51,7 @@ export function generateReportPdf({ metadata, filters, rows, totals, store, gene
     const landscape = metadata.colunas_config.length > 7;
     const doc = new PDFDocument({
       size: 'A4', layout: landscape ? 'landscape' : 'portrait', margin: 36,
-      bufferPages: true, autoFirstPage: false, info: { Title: metadata.nome, Author: store?.nome_fantasia || 'Crepe Mania' },
+      bufferPages: true, autoFirstPage: false, info: { Title: metadata.nome, Author: store?.nome_fantasia || STORE_NAME },
     });
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('error', reject);
@@ -63,7 +64,7 @@ export function generateReportPdf({ metadata, filters, rows, totals, store, gene
     addPage();
 
     const pageWidth = () => doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const companyName = store?.nome_fantasia || 'Crepe Mania';
+    const companyName = store?.nome_fantasia || STORE_NAME;
     doc.font('Helvetica-Bold').fontSize(16).fillColor(COLORS.accent).text(companyName, { continued: false });
     const contact = [store?.telefone, store?.whatsapp && store.whatsapp !== store.telefone ? `WhatsApp ${store.whatsapp}` : null, store?.endereco_trailer].filter(Boolean).join(' | ');
     if (contact) doc.font('Helvetica').fontSize(8.5).fillColor(COLORS.muted).text(contact, { width: pageWidth() });

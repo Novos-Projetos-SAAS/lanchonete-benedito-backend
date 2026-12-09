@@ -1,60 +1,57 @@
-# Backup PostgreSQL — Crepe Mania
+# Backup PostgreSQL da Lanchonete Benedito
 
-O workflow [Database Automático Backup](../.github/workflows/backup.yml) segue o padrão da La Casa da Marmita, com recursos e credenciais independentes. Ele roda no GitHub Actions, não exige o backend ligado e não executa migrations, seeds ou restaurações.
+O workflow [Database Automático Backup](../.github/workflows/backup.yml) roda sob demanda no GitHub Actions. Pode executar com o backend desligado.
 
-## Agendamento
+## Acionamento
 
-- Todos os dias às 04:27 (Brasília, UTC−3), cron `27 7 * * *`.
-- Também pode ser executado manualmente em Actions → Database Automático Backup → Run workflow → main.
-- Apenas a branch main executa o job; execuções concorrentes não interrompem o backup ativo.
-- O GitHub pode atrasar execuções agendadas. O limite do job é de 45 minutos.
+- Para executar, selecione Database Automático Backup em Actions e clique em Run workflow na branch `main`.
+- O job exige o repositório Benedito e a variável `BENEDITO_BACKUP_ENABLED=true`.
+- O limite do job é de 45 minutos. Execuções concorrentes aguardam o backup ativo.
 
 ## 1. Cloudflare R2
 
-1. Em https://dash.cloudflare.com/, acesse R2 object storage e crie o bucket **crepe-mania-backup**, classe Standard, localização automática.
+1. Em https://dash.cloudflare.com/, acesse R2 object storage e crie o bucket **lanchonete-benedito-backup**, classe Standard, localização automática.
 2. Mantenha o bucket privado: sem domínio público nem r2.dev.
 3. Em API Tokens, crie um token exclusivo para este bucket com permissão Object Read & Write. Guarde o Access Key ID e o Secret Access Key em local seguro.
 4. Anote o Account ID. O endpoint S3 será `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
 5. Opcionalmente, configure uma regra de ciclo de vida para expirar objetos sob `backups/postgres/` após 90 dias. Aplique somente após confirmar o primeiro backup e a restauração; a exclusão é definitiva. Avalie custos e exigências de retenção.
 
-Não use o bucket de imagens públicas, as chaves do backend nem credenciais da marmitaria. A conta Cloudflare pode ser compartilhada, mas o bucket e o token devem ser exclusivos.
+Use bucket privado e token exclusivos para backup.
 
 ## 2. Healthchecks
 
 Crie um check exclusivo em https://healthchecks.io/:
 
-- Nome: Crepe Mania - Backup PostgreSQL
-- Schedule: cron `27 7 * * *`
-- Time zone: UTC
-- Grace time: 1 hora (ajuste se houver atrasos frequentes)
-- Configure uma integração de alertas e teste seu recebimento.
+- Nome sugerido `Lanchonete Benedito - Backup PostgreSQL`.
+- Configure o período do check de acordo com a rotina de operação manual.
+- Configure uma integração de alertas e teste o recebimento.
 
 Copie a URL de ping do check, sem o sufixo /fail. Ela é secreta.
 
 ## 3. GitHub Actions Secrets
 
-Acesse https://github.com/Novos-Projetos-SAAS/crepe-mania-backend/settings/secrets/actions e crie os seis repository secrets abaixo. Não cole valores reais em issues, commits ou logs.
+Crie os seis secrets no [repositório do Benedito](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/settings/secrets/actions).
 
 | Secret | Valor |
 | --- | --- |
-| DATABASE_URL | URL **direta**, não pooled, do PostgreSQL exclusivo do Crepe Mania, com TLS (por exemplo, sslmode=require no Neon) e permissões para ler todo o banco, inclusive objetos protegidos por RLS quando aplicável |
-| R2_ACCOUNT_ID | Account ID da Cloudflare |
-| R2_ACCESS_KEY_ID | Access Key ID do token exclusivo |
-| R2_SECRET_ACCESS_KEY | Secret Access Key do token exclusivo |
-| R2_BUCKET_NAME | crepe-mania-backup |
-| HEALTHCHECKS_URL | URL de ping do check exclusivo |
+| BENEDITO_DATABASE_URL | URL direta com TLS do PostgreSQL exclusivo do Benedito, com permissão de leitura dos objetos a copiar |
+| BENEDITO_R2_ACCOUNT_ID | Account ID da Cloudflare |
+| BENEDITO_R2_ACCESS_KEY_ID | Access Key ID do token exclusivo |
+| BENEDITO_R2_SECRET_ACCESS_KEY | Secret Access Key do token exclusivo |
+| BENEDITO_R2_BUCKET_NAME | lanchonete-benedito-backup |
+| BENEDITO_HEALTHCHECKS_URL | URL de ping do check exclusivo |
 
-Confirme cuidadosamente que DATABASE_URL aponta para o banco do Crepe Mania, não o da Shirley ou da marmitaria. O workflow não consegue identificar a identidade comercial do banco por conta própria. Os secrets do GitHub são independentes das variáveis da hospedagem. Para Neon, selecione a conexão direta no painel e mantenha os parâmetros TLS.
+Confirme a identidade do banco e do bucket antes de habilitar o job. Para Neon, selecione a conexão direta no painel e mantenha os parâmetros TLS.
 
 ## 4. Primeiro backup
 
-1. Abra https://github.com/Novos-Projetos-SAAS/crepe-mania-backend/actions.
+1. Abra [Actions do backend Benedito](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/actions).
 2. Selecione Database Automático Backup e clique em Run workflow, branch main.
 3. Confirme que todos os passos ficaram verdes.
 4. Confira no bucket os dois objetos em `backups/postgres/YYYY/MM/` (datas UTC):
 
-   - `backup-crepe-mania-YYYY-MM-DD_HH-MM-SS.dump.gz`
-   - `backup-crepe-mania-YYYY-MM-DD_HH-MM-SS.dump.gz.sha256`
+   - `backup-lanchonete-benedito-YYYY-MM-DD_HH-MM-SS.dump.gz`
+   - `backup-lanchonete-benedito-YYYY-MM-DD_HH-MM-SS.dump.gz.sha256`
 
 5. Confirme o ping de sucesso no Healthchecks e realize a restauração de teste descrita abaixo.
 
@@ -68,7 +65,7 @@ Baixe os dois arquivos de mesmo nome pelo dashboard privado do R2 e guarde-os em
 # Substitua o nome pelo arquivo realmente baixado.
 set -euo pipefail
 umask 077
-BACKUP="backup-crepe-mania-YYYY-MM-DD_HH-MM-SS.dump.gz"
+BACKUP="backup-lanchonete-benedito-YYYY-MM-DD_HH-MM-SS.dump.gz"
 sha256sum -c "$BACKUP.sha256"
 gzip -t "$BACKUP"
 gzip -dc "$BACKUP" > restore-test.dump

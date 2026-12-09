@@ -1,3 +1,5 @@
+import { STORE_NAME } from '../config/brand.js';
+
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
 const jsonBody = (schema) => ({ required: true, content: { 'application/json': { schema } } });
 const idParameter = { in: 'path', name: 'id', required: true, schema: ref('BigIntId') };
@@ -39,7 +41,7 @@ const schemas = {
 export const openapi = {
   openapi: '3.1.0',
   info: {
-    title: 'Crepe Mania API',
+    title: `${STORE_NAME} API`,
     version: '2.1.0',
     description: 'API single-tenant. Dinheiro e string decimal; IDs bigint sao strings. Painel: credentials=include, cookies ls_access/ls_refresh/ls_csrf, Origin permitido e x-csrf-token em mutacoes.',
   },

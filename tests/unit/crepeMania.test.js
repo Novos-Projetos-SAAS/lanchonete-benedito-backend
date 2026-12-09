@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { priceOrder } from '../../src/services/orderPricingService.js';
 import { createOrderSchema, productSchema } from '../../src/validators/schemas.js';
 import { PRODUTOS } from '../../src/database/seeds/versions/011_cardapio_crepe_mania.js';
-import { seedFiles } from '../../src/database/seeds/seedManifest.js';
+import { loadSeedDescriptors, seedFiles } from '../../src/database/seeds/seedManifest.js';
 
 const product = { id: '1', nome: 'Crepe de Frango', tipo: 'CREPE', categoria_nome: 'Crepes salgados', preco_base: '18.00', ativo: true, disponivel_hoje: true, categoria_ativa: true, categoria_deletada_em: null, deletado_em: null };
 const baseOrder = { cliente: { nome: 'Pessoa Teste', telefone: '18999999999' }, tipo_entrega: 'RETIRADA', metodo_pagamento_id: '1', itens: [{ produto_id: '1', quantidade: 2, adicionais: [{ adicional_id: '2', quantidade: 1 }] }], precisa_troco: false };
@@ -40,4 +40,10 @@ describe('Crepe Mania: fluxo de produto sem pão', () => {
     const tableMigration = await readFile(new URL('../../src/database/migrations/017_itens_pedido.js', import.meta.url), 'utf8');
     expect(tableMigration).not.toMatch(/tipo_pao|acrescimo_pao/);
   });
+});
+
+it('carrega somente seeds estruturais e a configuração de loja do Benedito', async () => {
+  const descriptors = await loadSeedDescriptors();
+  expect(descriptors.map(({ file }) => Number(file.slice(0, 3))))
+    .toEqual([1, 2, 3, 7, 8, 9, 10, 13, 14, 17]);
 });

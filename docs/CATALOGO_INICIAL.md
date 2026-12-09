@@ -1,5 +1,7 @@
 # Catálogo inicial (dados de divulgação recebidos em 25/11/2026)
 
+Registro histórico da Crepe Mania. O Benedito começa com catálogo vazio e deve cadastrar seus próprios produtos e preços no painel.
+
 - Categorias: crepes salgados, crepes doces, pastéis salgados, pastéis doces, pizzas salgadas, pizzas doces, bebidas, sucos naturais, açaí, caldo de cana, crepes no copo/barcas.
 - O seed 011 inclui 75 nomes de produtos extraídos de materiais visuais, mas os anúncios não são um cadastro oficial ou tabela de preços válida.
 - As imagens mostram divergências em **preços** (ex.: Coca-Cola 2 L anunciada por R$ 14 e R$ 15), **contatos** (Anderson aparece com números diferentes), promoções e nomes de marca. Nada disso é assumido como verdade definitiva.
