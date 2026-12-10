@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 const entityMap = {
   categorias: { table: 'categorias_produtos', softDelete: true },
   produtos: { table: 'produtos', softDelete: true },
+  'tipos-pao': { table: 'tipos_pao', softDelete: false },
   adicionais: { table: 'adicionais', softDelete: true },
   'metodos-pagamento': { table: 'metodos_pagamento', softDelete: false },
 };

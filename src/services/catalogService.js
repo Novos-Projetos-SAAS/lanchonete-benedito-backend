@@ -15,6 +15,17 @@ function nestMenu({ categories, products, additionals }) {
   })).filter((category) => category.produtos.length > 0);
 }
 
+function validateBread({ codigo, ativo, acrescimo }) {
+  if (!ativo) return;
+  if (acrescimo == null) {
+    const message = 'Informe o acréscimo antes de ativar o pão.';
+    throw new AppError(message, 422, 'BREAD_PRICE_REQUIRED', [{ path: 'acrescimo', message }]);
+  }
+  if (codigo === 'FRANCES' && Number(acrescimo) <= 0) {
+    throw new AppError('Informe um acréscimo maior que zero para ativar o pão francês.', 422, 'FRENCH_BREAD_PRICE_REQUIRED', [{ path: 'acrescimo', message: 'O acréscimo deve ser maior que zero.' }]);
+  }
+}
+
 export class CatalogService {
   constructor(repository = new CatalogRepository()) { this.repository = repository; }
   list(name, query) { return this.repository.list(name, query); }
@@ -54,6 +65,7 @@ export class CatalogService {
   }
 
   async create(name, data, context) {
+    if (name === 'tipos-pao') validateBread(data);
     const db = this.repository.database;
     return db.transaction(async (trx) => {
       const row = await this.repository.insert(name, data, trx);
@@ -68,6 +80,7 @@ export class CatalogService {
     return db.transaction(async (trx) => {
       const before = await this.repository.find(name, id, trx);
       if (!before) throw new AppError('Registro nao encontrado.', 404, 'NOT_FOUND');
+      if (name === 'tipos-pao') validateBread({ ...before, ...data });
       const row = await this.repository.update(name, id, data, trx);
       if (name === 'produtos') await this.validateProductActivation(row, trx);
       await auditService.registrar({ trx, usuarioId: context.user.id, acao: `${name.toUpperCase()}.EDITAR`, descricao: `Cadastro alterado em ${name}`, recursoTipo: name, recursoId: id, ...context, payload: { antes: before, depois: row } });

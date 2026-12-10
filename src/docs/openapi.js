@@ -29,6 +29,7 @@ const schemas = {
   Category: { type: 'object', additionalProperties: false, required: ['nome', 'slug'], properties: { nome: { type: 'string' }, slug: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }, descricao: { type: ['string', 'null'] }, ordem_exibicao: { type: 'integer', minimum: 0 }, ativo: { type: 'boolean' } } },
   Product: { type: 'object', additionalProperties: false, required: ['categoria_id', 'nome', 'tipo'], properties: { categoria_id: ref('BigIntId'), nome: { type: 'string' }, descricao: { type: ['string', 'null'] }, tipo: { enum: ['CREPE', 'PASTEL', 'PIZZA', 'BEBIDA', 'SUCO', 'ACAI', 'OUTRO'] }, preco_base: { oneOf: [ref('Money'), { type: 'null' }] }, imagem_url: { type: ['string', 'null'], format: 'uri' }, ativo: { type: 'boolean', default: false }, disponivel_hoje: { type: 'boolean', default: false }, ordem_exibicao: { type: 'integer', minimum: 0 } } },
   ProductLinks: { type: 'object', required: ['produto_id', 'adicionais'], properties: { produto_id: ref('BigIntId'), adicionais: { type: 'array', items: { type: 'object', properties: { adicional_id: ref('BigIntId'), ativo: { type: 'boolean' }, max_quantidade_por_item: { type: 'integer' } } } } } },
+  Bread: { type: 'object', additionalProperties: false, required: ['codigo', 'nome'], properties: { codigo: { type: 'string' }, nome: { type: 'string' }, acrescimo: { oneOf: [ref('Money'), { type: 'null' }] }, ativo: { type: 'boolean' }, ordem_exibicao: { type: 'integer' } } },
   Additional: { type: 'object', additionalProperties: false, required: ['nome', 'preco'], properties: { nome: { type: 'string' }, descricao: { type: ['string', 'null'] }, preco: ref('Money'), ativo: { type: 'boolean' }, disponivel_hoje: { type: 'boolean' }, ordem_exibicao: { type: 'integer' } } },
   PaymentMethod: { type: 'object', additionalProperties: false, required: ['codigo', 'nome'], properties: { codigo: { type: 'string' }, nome: { type: 'string' }, ativo: { type: 'boolean' }, ordem_exibicao: { type: 'integer' } } },
   PushSubscription: { type: 'object', additionalProperties: false, required: ['endpoint', 'keys'], properties: { endpoint: { type: 'string', format: 'uri', pattern: '^https://' }, expirationTime: { type: ['integer', 'null'] }, keys: { type: 'object', additionalProperties: false, required: ['p256dh', 'auth'], properties: { p256dh: { type: 'string', writeOnly: true }, auth: { type: 'string', writeOnly: true } } }, dispositivo_nome: { type: ['string', 'null'] } } },
@@ -156,7 +157,7 @@ openapi.paths['/admin/relatorios/{codigo}/pdf'] = {
 };
 
 const catalog = [
-  ['categorias', 'Category', true], ['produtos', 'Product', true],
+  ['categorias', 'Category', true], ['produtos', 'Product', true], ['tipos-pao', 'Bread', false],
   ['adicionais', 'Additional', false], ['metodos-pagamento', 'PaymentMethod', false],
 ];
 for (const [resource, schema, detail] of catalog) {

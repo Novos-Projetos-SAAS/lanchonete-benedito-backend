@@ -16,7 +16,7 @@ import { printingController } from '../controllers/printingController.js';
 import { uploadController } from '../controllers/uploadController.js';
 import { invitationAdminController } from '../controllers/invitationController.js';
 import { uploadSingleImage } from '../middlewares/upload.js';
-import { additionalLinksSchema, additionalSchema, cancelOrderSchema, catalogListQuerySchema, categorySchema, createInvitationSchema, createOrderSchema, createPrintPairingSchema, createUserSchema, deletePushSchema, idParamsSchema, invitationListQuerySchema, logListQuerySchema, orderListQuerySchema, orderStatusSchema, paginationSchema, paymentMethodSchema, paymentStatusSchema, permissionsSchema, printListQuerySchema, productListQuerySchema, productSchema, pushSubscriptionSchema, qzSignSchema, receiptQuerySchema, reportCodeParamsSchema, reportGenerateSchema, reportOptionParamsSchema, resetPasswordSchema, scheduleSchema, storeConfigSchema, storeStatusSchema, updateOrderSchema, updateUserSchema, userListQuerySchema } from '../validators/schemas.js';
+import { additionalLinksSchema, additionalSchema, breadSchema, cancelOrderSchema, catalogListQuerySchema, categorySchema, createInvitationSchema, createOrderSchema, createPrintPairingSchema, createUserSchema, deletePushSchema, idParamsSchema, invitationListQuerySchema, logListQuerySchema, orderListQuerySchema, orderStatusSchema, paginationSchema, paymentMethodSchema, paymentStatusSchema, permissionsSchema, printListQuerySchema, productListQuerySchema, productSchema, pushSubscriptionSchema, qzSignSchema, receiptQuerySchema, reportCodeParamsSchema, reportGenerateSchema, reportOptionParamsSchema, resetPasswordSchema, scheduleSchema, storeConfigSchema, storeStatusSchema, updateOrderSchema, updateUserSchema, userListQuerySchema } from '../validators/schemas.js';
 import { androidPrintingController } from '../controllers/androidPrintingController.js';
 
 export const adminRoutes = Router();
@@ -38,6 +38,7 @@ const crud = (path, entity, schema, permissions, { detail = true, listSchema = c
 
 crud('/categorias', 'categorias', categorySchema, { list: 'categorias.listar', manage: 'categorias.gerenciar' });
 crud('/produtos', 'produtos', productSchema, { list: 'produtos.listar', manage: 'produtos.gerenciar' }, { listSchema: productListQuerySchema });
+crud('/tipos-pao', 'tipos-pao', breadSchema, { list: 'paes.listar', manage: 'paes.gerenciar' }, { detail: false });
 crud('/adicionais', 'adicionais', additionalSchema, { list: 'adicionais.listar', manage: 'adicionais.gerenciar' }, { detail: false });
 crud('/metodos-pagamento', 'metodos-pagamento', paymentMethodSchema, { list: 'metodos_pagamento.listar', manage: 'metodos_pagamento.gerenciar' }, { detail: false });
 

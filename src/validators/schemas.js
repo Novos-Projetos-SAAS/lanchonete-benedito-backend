@@ -100,6 +100,13 @@ export const acceptInvitationSchema = invitationTokenSchema.extend({
 
 export const categorySchema = z.object({ nome: shortText(100), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120), descricao: optionalText(1000), ordem_exibicao: z.coerce.number().int().min(0).optional(), ativo: z.boolean().optional() }).strict();
 export const productSchema = z.object({ categoria_id: id, nome: shortText(140), descricao: optionalText(2000), tipo: z.enum(PRODUCT_TYPES), preco_base: money.optional().nullable(), imagem_url: z.string().url().max(2048).optional().nullable(), ativo: z.boolean().optional(), disponivel_hoje: z.boolean().optional(), ordem_exibicao: z.coerce.number().int().min(0).optional() }).strict();
+export const breadSchema = z.object({
+  codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]+$/).max(50),
+  nome: shortText(100),
+  acrescimo: money.optional().nullable(),
+  ativo: z.boolean().optional(),
+  ordem_exibicao: z.coerce.number().int().min(0).max(2147483647).optional(),
+}).strict();
 export const additionalSchema = z.object({ nome: shortText(120), descricao: optionalText(1000), preco: money, ativo: z.boolean().optional(), disponivel_hoje: z.boolean().optional(), ordem_exibicao: z.coerce.number().int().min(0).optional() }).strict();
 export const paymentMethodSchema = z.object({ codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]+$/).max(40), nome: shortText(100), ativo: z.boolean().optional(), ordem_exibicao: z.coerce.number().int().min(0).optional() }).strict();
 export const additionalLinksSchema = z.object({ adicionais: z.array(z.object({ adicional_id: id, max_quantidade_por_item: z.coerce.number().int().min(1).max(20), ativo: z.boolean().default(true) }).strict()).max(100) }).strict();
