@@ -54,7 +54,7 @@ describe('senhas somente Argon2id', () => {
 
   it('seed inicial usa Argon2id diretamente, sem adaptar bcrypt', async () => {
     const descriptors = await loadSeedDescriptors();
-    const initial = descriptors.find((item) => item.file === '007_admin_inicial.js');
+    const initial = descriptors.find((item) => item.file === '005_admin_inicial.js');
     expect(initial).toBeDefined();
     const seed = await import(initial.url.href);
     const fakeTrx = vi.fn((table) => {

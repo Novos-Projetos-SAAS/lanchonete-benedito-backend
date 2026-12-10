@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BASELINE_MIGRATIONS as migrationNames } from '../../src/database/migrationGuard.js';
+import { seedFiles } from '../../src/database/seeds/seedManifest.js';
 import {
     MIGRATION_CHECKSUM_UNVERIFIABLE,
     assertExactAuthorization,
@@ -11,10 +13,9 @@ import {
     validateLocalMigrationNames,
 } from '../../src/database/testIntegrity.js';
 
-const migrationNames = Array.from({ length: 46 }, (_, index) => `${String(index + 1).padStart(3, '0')}_migration_${index + 1}.js`);
 const migrationRows = (count) => migrationNames.slice(0, count).map((name, index) => ({ id: index + 1, name }));
-const descriptors = Array.from({ length: 15 }, (_, index) => ({
-  file: `${String(index + 1).padStart(3, '0')}_seed_${index + 1}.js`,
+const descriptors = seedFiles.map((file, index) => ({
+  file,
   checksum: String(index + 1).padStart(64, '0'),
 }));
 const seedRows = (count) => descriptors.slice(0, count).map((descriptor, index) => ({
@@ -25,7 +26,7 @@ const seedRows = (count) => descriptors.slice(0, count).map((descriptor, index) 
 const lock = { rows: '1', locked: '0' };
 
 describe('integridade offline de TEST', () => {
-  it.each([0, 25, 26, 27, 39, 40, 41, 42, 43, 44, 45, 46])('aceita %i migrations quando formam prefixo exato', (count) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('aceita %i migrations quando formam prefixo exato', (count) => {
     const result = inspectMigrationHistory(migrationRows(count), migrationNames, { lock: count ? lock : null });
     expect(result.applied).toBe(count);
     expect(result.pending).toEqual(migrationNames.slice(count));
@@ -48,7 +49,7 @@ describe('integridade offline de TEST', () => {
         expect(() => inspectMigrationHistory(rows, migrationNames, { lock, trustedChecksums: { [rows[0].name]: 'outro' } })).toThrow(expect.objectContaining({ code: 'MIGRATION_CHECKSUM_MISMATCH' }));
     });
 
-  it.each([8, 9, 10, 11, 12, 13, 14, 15])('aceita %i seeds somente como prefixo com checksum', (count) => {
+  it.each([0, 1, 2, 3, 4, 5])('aceita %i seeds somente como prefixo com checksum', (count) => {
     const result = inspectSeedHistory(seedRows(count), descriptors);
     expect(result.applied).toBe(count);
     expect(result.pending).toEqual(descriptors.slice(count).map((item) => item.file));
@@ -63,21 +64,12 @@ describe('integridade offline de TEST', () => {
 
   it.each([
     [0, 0, 'TEST_VAZIO'],
-    [25, 8, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [26, 9, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [27, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [39, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [40, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [27, 11, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [27, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [27, 13, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [41, 11, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [41, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [43, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [42, 14, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [45, 14, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [46, 14, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [46, 15, 'TEST_COMPLETO'],
+    [1, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [6, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [9, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [10, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [10, 4, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [10, 5, 'TEST_COMPLETO'],
   ])('classifica schema com %i migrations e %i seeds como %s', (migrationCount, seedCount, state) => {
     const migrations = inspectMigrationHistory(migrationRows(migrationCount), migrationNames, { lock: migrationCount ? lock : null });
     const seeds = inspectSeedHistory(seedRows(seedCount), descriptors);
@@ -85,56 +77,50 @@ describe('integridade offline de TEST', () => {
   });
 
   it('bloqueia tabela desconhecida, tabela ausente e seed adiantado ao schema', () => {
-    const migrations = inspectMigrationHistory(migrationRows(26), migrationNames, { lock });
-    const seeds = inspectSeedHistory(seedRows(9), descriptors);
-    expect(classifyTestDatabase({ tableNames: [...expectedTablesForMigrationCount(26), 'intrusa'], migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', unknown: ['intrusa'] });
-    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(26).filter((name) => name !== 'convites_usuarios'), migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', missing: ['convites_usuarios'] });
-    const oldMigrations = inspectMigrationHistory(migrationRows(25), migrationNames, { lock });
-    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(25), migrations: oldMigrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', stage_mismatch: true });
-    const beforeConfig = inspectMigrationHistory(migrationRows(41), migrationNames, { lock });
-    const ahead = inspectSeedHistory(seedRows(14), descriptors);
-    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(41), migrations: beforeConfig, seeds: ahead })).toMatchObject({ state: 'TEST_INSEGURO', stage_mismatch: true });
+    const migrations = inspectMigrationHistory(migrationRows(10), migrationNames, { lock });
+    const seeds = inspectSeedHistory(seedRows(4), descriptors);
+    expect(classifyTestDatabase({ tableNames: [...expectedTablesForMigrationCount(10), 'intrusa'], migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', unknown: ['intrusa'] });
+    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(10).filter((name) => name !== 'convites_usuarios'), migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', missing: ['convites_usuarios'] });
+    const oldMigrations = inspectMigrationHistory(migrationRows(9), migrationNames, { lock });
+    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(9), migrations: oldMigrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', stage_mismatch: true });
+    const beforeConfig = inspectMigrationHistory(migrationRows(9), migrationNames, { lock });
+    const ahead = inspectSeedHistory(seedRows(5), descriptors);
+    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(9), migrations: beforeConfig, seeds: ahead })).toMatchObject({ state: 'TEST_INSEGURO', stage_mismatch: true });
   });
 
   it('exige tabelas financeiras somente na etapa de criação correspondente', () => {
-    expect(expectedTablesForMigrationCount(40)).not.toContain('infinitepay_configuracoes');
-    expect(expectedTablesForMigrationCount(41)).not.toContain('infinitepay_configuracoes');
-    expect(expectedTablesForMigrationCount(42)).toEqual(expect.arrayContaining(['infinitepay_credenciais', 'infinitepay_configuracoes']));
-    expect(expectedTablesForMigrationCount(42)).not.toContain('infinitepay_tentativas');
-    expect(expectedTablesForMigrationCount(43)).toEqual(expect.arrayContaining(['infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes']));
-    expect(expectedTablesForMigrationCount(43)).not.toContain('infinitepay_inbox');
-    expect(expectedTablesForMigrationCount(44)).toEqual(expect.arrayContaining(['infinitepay_inbox', 'eventos_outbox']));
-    const migrations = inspectMigrationHistory(migrationRows(46), migrationNames, { lock });
-    const seeds = inspectSeedHistory(seedRows(14), descriptors);
-    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(46).filter((name) => name !== 'infinitepay_confirmacoes'), migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', missing: ['infinitepay_confirmacoes'] });
+    expect(expectedTablesForMigrationCount(7)).not.toContain('infinitepay_configuracoes');
+    expect(expectedTablesForMigrationCount(8)).toEqual(expect.arrayContaining(['infinitepay_credenciais', 'infinitepay_configuracoes', 'infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes']));
+    expect(expectedTablesForMigrationCount(8)).not.toContain('infinitepay_inbox');
+    expect(expectedTablesForMigrationCount(9)).toEqual(expect.arrayContaining(['infinitepay_inbox', 'eventos_outbox']));
+    expect(expectedTablesForMigrationCount(9)).not.toContain('catalogo_relatorios');
+    const migrations = inspectMigrationHistory(migrationRows(10), migrationNames, { lock });
+    const seeds = inspectSeedHistory(seedRows(5), descriptors);
+    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(10).filter((name) => name !== 'infinitepay_confirmacoes'), migrations, seeds })).toMatchObject({ state: 'TEST_INSEGURO', missing: ['infinitepay_confirmacoes'] });
   });
 
-  it('valida colunas e indices das etapas 027 a 044 e bloqueia alteracao prematura', () => {
-    const stage27 = {
+  it('valida colunas e índices dos domínios e bloqueia alteração prematura', () => {
+    const reports = {
       columns: ['codigo', 'filtros_config', 'colunas_config', 'limite_linhas', 'ativo'].map((column_name) => ({ table_name: 'catalogo_relatorios', column_name })),
       indexes: [{ indexname: 'catalogo_relatorios_codigo_unique' }],
     };
-    expect(inspectSchemaFeatures(stage27, 39)).toEqual({ valid: true });
-    const stage40 = {
+    const printing = {
       columns: [
-        ...stage27.columns,
+        { table_name: 'configuracoes_loja', column_name: 'modo_operacao' },
+        ...['tipo_pao_id', 'tipo_pao_nome_snapshot', 'acrescimo_pao_snapshot'].map((column_name) => ({ table_name: 'itens_pedido', column_name })),
         ...['installation_id', 'credencial_hash', 'status', 'turno_ativo'].map((column_name) => ({ table_name: 'dispositivos_impressao', column_name })),
         ...['codigo_hash', 'dispositivo_id', 'expira_em', 'usado_em'].map((column_name) => ({ table_name: 'pareamentos_impressao', column_name })),
         ...['dispositivo_id', 'destino', 'dedup_key', 'disponivel_em', 'envio_iniciado_em', 'enviado_em', 'resultado'].map((column_name) => ({ table_name: 'impressoes', column_name })),
         ...['metodo_impressao', 'imprimir_pedidos_painel'].map((column_name) => ({ table_name: 'configuracoes_loja', column_name })),
       ],
-      indexes: [...stage27.indexes, { indexname: 'impressoes_destino_fila_idx' }, { indexname: 'impressoes_dedup_key_unique' }],
+      indexes: [ { indexname: 'impressoes_destino_fila_idx' }, { indexname: 'impressoes_dedup_key_unique' }],
     };
-    expect(inspectSchemaFeatures(stage40, 40)).toEqual({ valid: true });
-    expect(() => inspectSchemaFeatures(stage40, 39)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    expect(() => inspectSchemaFeatures({ ...stage40, columns: stage40.columns.filter((item) => item.column_name !== 'dedup_key') }, 40)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    const stage41 = { ...stage40, columns: [...stage40.columns, { table_name: 'configuracoes_loja', column_name: 'modo_operacao' }] };
-    expect(inspectSchemaFeatures(stage41, 41)).toEqual({ valid: true });
-    expect(() => inspectSchemaFeatures(stage40, 41)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    expect(() => inspectSchemaFeatures(stage41, 40)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    const stage44 = {
+    expect(inspectSchemaFeatures(printing, 6)).toEqual({ valid: true });
+    expect(() => inspectSchemaFeatures(printing, 5)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    expect(() => inspectSchemaFeatures({ ...printing, columns: printing.columns.filter((item) => item.column_name !== 'dedup_key') }, 6)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    const processing = {
       columns: [
-        ...stage41.columns,
+        ...printing.columns,
         ...['ativo', 'pix_habilitado', 'credito_habilitado', 'handle', 'credencial_id', 'backend_public_url', 'redirect_url', 'assured_installments', 'versao'].map((column_name) => ({ table_name: 'infinitepay_configuracoes', column_name })),
         ...['handle', 'api_key_ciphertext', 'key_version'].map((column_name) => ({ table_name: 'infinitepay_credenciais', column_name })),
         ...['fluxo_pagamento', 'liberado_operacionalmente_em', 'confirmacao_liberacao_id'].map((column_name) => ({ table_name: 'pedidos', column_name })),
@@ -145,17 +131,19 @@ describe('integridade offline de TEST', () => {
         ...['tentativa_id', 'transaction_nsu', 'slug', 'origem', 'event_type', 'dedup_key', 'resultado_json'].map((column_name) => ({ table_name: 'infinitepay_inbox', column_name })),
         ...['pedido_id', 'tipo', 'event_id', 'payload'].map((column_name) => ({ table_name: 'eventos_outbox', column_name })),
       ],
-      indexes: [...stage40.indexes, ...[
+      indexes: [...printing.indexes, ...[
         'pedidos_liberacao_operacional_idx', 'infinitepay_tentativas_pedido_id_unique', 'infinitepay_tentativas_order_nsu_unique',
         'infinitepay_transacoes_transaction_nsu_unique', 'infinitepay_confirmacoes_transacao_id_unique',
         'infinitepay_inbox_dedup_key_unique', 'infinitepay_inbox_fila_idx', 'eventos_outbox_event_id_unique', 'eventos_outbox_fila_idx',
       ].map((indexname) => ({ indexname }))],
     };
-    expect(inspectSchemaFeatures(stage44, 46)).toEqual({ valid: true });
-    expect(() => inspectSchemaFeatures(stage44, 40)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    expect(() => inspectSchemaFeatures(stage40, 46)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    expect(() => inspectSchemaFeatures({ ...stage44, columns: stage44.columns.filter((item) => item.column_name !== 'hash_evidencia') }, 46)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
-    expect(() => inspectSchemaFeatures({ ...stage44, indexes: stage44.indexes.filter((item) => item.indexname !== 'infinitepay_transacoes_transaction_nsu_unique') }, 46)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    expect(inspectSchemaFeatures(processing, 9)).toEqual({ valid: true });
+    expect(() => inspectSchemaFeatures(processing, 8)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    expect(() => inspectSchemaFeatures(processing, 10)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    const completed = { columns: [...processing.columns, ...reports.columns], indexes: [...processing.indexes, ...reports.indexes] };
+    expect(inspectSchemaFeatures(completed, 10)).toEqual({ valid: true });
+    expect(() => inspectSchemaFeatures({ ...completed, columns: completed.columns.filter((item) => item.column_name !== 'hash_evidencia') }, 10)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
+    expect(() => inspectSchemaFeatures({ ...completed, indexes: completed.indexes.filter((item) => item.indexname !== 'infinitepay_transacoes_transaction_nsu_unique') }, 10)).toThrow(expect.objectContaining({ code: 'SCHEMA_FEATURE_MISMATCH' }));
   });
 
     it('exige autorizacao exata antes de qualquer escrita e detecta snapshot DEV alterado', () => {

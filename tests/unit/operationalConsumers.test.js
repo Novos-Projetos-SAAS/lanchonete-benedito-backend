@@ -24,7 +24,7 @@ function configureQz() {
 
 // QZ Tray 2.2.5 defaultConfig: https://github.com/qzind/tray/blob/v2.2.5/js/qz-tray.js#L401-L424
 const officialQzOptions = { bounds: null, colorType: 'color', copies: 1, density: 0, duplex: false, fallbackDensity: null, interpolation: 'bicubic', jobName: null, legacy: false, margins: 0, orientation: null, paperThickness: null, printerTray: null, rasterize: false, rotation: 0, scaleContent: true, size: null, units: 'in', forceRaw: false, encoding: null, spool: null };
-const qzRequest = (text) => JSON.stringify({ call: 'print', params: { printer: { name: 'Crepe Mania' }, options: officialQzOptions, data: [{ type: 'raw', format: 'command', flavor: 'plain', data: text }] }, timestamp: Date.now() });
+const qzRequest = (text) => JSON.stringify({ call: 'print', params: { printer: { name: 'Impressora de teste' }, options: officialQzOptions, data: [{ type: 'raw', format: 'command', flavor: 'plain', data: text }] }, timestamp: Date.now() });
 
 function database(respond) {
   const db = knex({ client: 'pg' });

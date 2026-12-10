@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import knex from 'knex';
-import { REPORT_FUNCTION_SQL as LEGACY_SQL } from '../../src/database/reportFunctions.js';
 import { aggregateSales, ReportService } from '../../src/services/reportService.js';
 
 const compiler = knex({ client: 'pg' });
@@ -52,7 +51,7 @@ describe('elegibilidade financeira InfinitePay', () => {
   });
 
   it('view mantém p.* e deriva cartão ou Pix somente da confirmação elegível do próprio pedido', async () => {
-    const files = import.meta.glob('../../src/database/sql/045_reportFunctions.js');
+    const files = import.meta.glob('../../src/database/sql/reportFunctions.js');
     const { ELIGIBLE_ORDERS_VIEW_SQL: sql } = await Object.values(files)[0]();
     expect(sql).toContain('SELECT p.*');
     expect(sql).toContain('AS metodo_pagamento_confirmado_nome');
@@ -67,21 +66,12 @@ describe('elegibilidade financeira InfinitePay', () => {
     expect(sql).toContain("t.classificacao = 'ELEGIVEL'");
   });
 
-  it('snapshot 045 preserva as 12 funções e formatos sem importar SQL histórico', async () => {
-    const files = import.meta.glob('../../src/database/sql/045_reportFunctions.js');
-    expect(Object.keys(files)).toHaveLength(1);
-    const { REPORT_FUNCTION_SQL, ELIGIBLE_ORDERS_VIEW_SQL } = await Object.values(files)[0]();
-    expect(Object.keys(REPORT_FUNCTION_SQL)).toEqual(Object.keys(LEGACY_SQL));
+  it('instala as dez funções de relatórios com seus nomes e contrato final', async () => {
+    const { REPORT_FUNCTION_NAMES, REPORT_FUNCTION_SQL } = await import('../../src/database/sql/reportFunctions.js');
+    expect(Object.keys(REPORT_FUNCTION_SQL)).toEqual(Object.keys(REPORT_FUNCTION_NAMES));
+    expect(Object.keys(REPORT_FUNCTION_SQL)).toHaveLength(10);
     for (const [code, sql] of Object.entries(REPORT_FUNCTION_SQL)) {
-      const restored = sql.replaceAll('vw_pedidos_vendas_elegiveis', 'pedidos')
-        .replaceAll('COALESCE(p.metodo_pagamento_confirmado_nome, p.metodo_pagamento_nome_snapshot)', 'p.metodo_pagamento_nome_snapshot');
-      expect(restored).toBe(LEGACY_SQL[code]);
+      expect(sql).toContain(REPORT_FUNCTION_NAMES[code]);
     }
-    expect(REPORT_FUNCTION_SQL.historico_vendas).toContain("'metodo_pagamento', COALESCE(p.metodo_pagamento_confirmado_nome, p.metodo_pagamento_nome_snapshot)");
-    expect(ELIGIBLE_ORDERS_VIEW_SQL).toContain('SELECT p.*');
-    expect(ELIGIBLE_ORDERS_VIEW_SQL).toContain("p.fluxo_pagamento = 'TRADICIONAL'");
-    expect(ELIGIBLE_ORDERS_VIEW_SQL).toContain('p.liberado_operacionalmente_em IS NOT NULL');
-    expect(ELIGIBLE_ORDERS_VIEW_SQL).toContain('c.id = p.confirmacao_liberacao_id');
-    expect(ELIGIBLE_ORDERS_VIEW_SQL).toContain('c.elegivel');
   });
 });

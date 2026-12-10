@@ -1,6 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import { hashPassword } from '../../utils/password.js';
 import { getDb, closeDb } from '../connection.js';
+import { ensureBaselineForSeeds } from '../migrationGuard.js';
+import { inspectSeedHistory } from '../testIntegrity.js';
 import { loadSeedDescriptors, classifySeed } from './seedManifest.js';
 
 export async function applySeedDescriptor(db, descriptor, { importer = (url) => import(url.href), hashPasswordImpl = hashPassword } = {}) {
@@ -26,7 +28,10 @@ export async function applySeedDescriptor(db, descriptor, { importer = (url) => 
 }
 
 export async function runVersionedSeeds({ db = getDb(), importer = (url) => import(url.href) } = {}) {
+  await ensureBaselineForSeeds(db);
   const descriptors = await loadSeedDescriptors();
+  const applied = await db('controle_seeds').select('nome_arquivo', 'checksum_sha256').orderBy('id');
+  inspectSeedHistory(applied, descriptors);
   const result = [];
   for (const descriptor of descriptors) {
     result.push(await applySeedDescriptor(db, descriptor, { importer }));

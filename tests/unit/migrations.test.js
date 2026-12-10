@@ -1,18 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import knex from 'knex';
+import { BASELINE_MIGRATIONS } from '../../src/database/migrationGuard.js';
 import { seedFiles } from '../../src/database/seeds/seedManifest.js';
 
 const compiler = knex({ client: 'pg' });
-const migrationFiles = Array.from({ length: 49 }, (_, index) => `${String(index + 1).padStart(3, '0')}_`);
-const reservedMigrations = new Set(['011_etapa_reservada.js', '012_etapa_reservada.js', '031_relatorio_reservado.js', '035_relatorio_reservado.js']);
 
 afterAll(async () => compiler.destroy());
 
 describe('migrations PostgreSQL', () => {
-  it('compila as 49 migrations para SQL sem executar DDL', async () => {
+  it('compila as migrations da base para SQL sem executar DDL', async () => {
     const files = Object.keys(import.meta.glob('../../src/database/migrations/*.js')).sort();
-    expect(files).toHaveLength(49);
-    expect(files.map((file) => file.split('/').at(-1).slice(0, 4))).toEqual(migrationFiles);
+    expect(files.map((file) => file.split('/').at(-1))).toEqual(BASELINE_MIGRATIONS);
 
     for (const file of files) {
       const statements = [];
@@ -39,12 +37,11 @@ describe('migrations PostgreSQL', () => {
       });
       const migration = await import(file);
       await expect(migration.up(fakeKnex)).resolves.toBeUndefined();
-      if (reservedMigrations.has(file.split('/').at(-1))) expect(statements, file).toHaveLength(0);
-      else expect(statements.length, file).toBeGreaterThan(0);
+      expect(statements.length, file).toBeGreaterThan(0);
     }
   });
 
-  it('mantem dezesseis seeds versionados sem executar nenhum', () => {
-    expect(seedFiles).toHaveLength(16);
+  it('mantém as cinco seeds estruturais versionadas', () => {
+    expect(seedFiles).toHaveLength(5);
   });
 });

@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "db:migrate": "knex migrate:latest --knexfile knexfile.js",
+    "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "knex migrate:list --knexfile knexfile.js",
     "db:rollback": "knex migrate:rollback --knexfile knexfile.js",
     "db:seed": "node src/database/seeds/runSeeds.js",

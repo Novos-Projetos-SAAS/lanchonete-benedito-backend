@@ -1,65 +1,49 @@
 import { matchesSeedChecksum } from './seeds/seedChecksum.js';
+import { BASELINE_MIGRATIONS } from './migrationGuard.js';
+import { seedFiles } from './seeds/seedManifest.js';
 
-export const EXPECTED_MIGRATION_TOTAL = 46;
-export const EXPECTED_SEED_TOTAL = 15;
+export const EXPECTED_MIGRATION_TOTAL = BASELINE_MIGRATIONS.length;
+export const EXPECTED_SEED_TOTAL = seedFiles.length;
 export const MIGRATION_CHECKSUM_UNVERIFIABLE = 'CHECKSUM_MIGRATION_NAO_VERIFICAVEL';
 
 const CREATED_TABLES_BY_MIGRATION = Object.freeze({
-  1: ['niveis_acesso'],
-  2: ['usuarios'],
-  3: ['permissoes'],
-  4: ['permissoes_usuarios'],
-  5: ['sessoes'],
-  6: ['logs'],
-  7: ['configuracoes_loja'],
-  8: ['horarios_funcionamento'],
-  9: ['categorias_produtos'],
-  10: ['produtos'],
-  13: ['adicionais'],
-  14: ['produto_adicionais'],
-  15: ['metodos_pagamento'],
-  16: ['pedidos'],
-  17: ['itens_pedido'],
-  18: ['itens_pedido_adicionais'],
-  19: ['historico_status_pedidos'],
-  20: ['idempotencia_requisicoes'],
-  21: ['push_subscriptions'],
-  22: ['notificacoes'],
-  23: ['entregas_push'],
-  24: ['impressoes'],
-  25: ['controle_seeds'],
-  26: ['convites_usuarios'],
-  27: ['catalogo_relatorios'],
-  40: ['dispositivos_impressao', 'pareamentos_impressao'],
-  42: ['infinitepay_credenciais', 'infinitepay_configuracoes'],
-  43: ['infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes'],
-  44: ['infinitepay_inbox', 'eventos_outbox'],
+  1: ['niveis_acesso', 'usuarios', 'permissoes', 'permissoes_usuarios', 'sessoes', 'logs', 'convites_usuarios'],
+  2: ['configuracoes_loja', 'horarios_funcionamento'],
+  3: ['categorias_produtos', 'produtos', 'adicionais', 'produto_adicionais', 'tipos_pao', 'produto_tipos_pao'],
+  4: ['metodos_pagamento', 'pedidos', 'itens_pedido', 'itens_pedido_adicionais', 'historico_status_pedidos', 'idempotencia_requisicoes'],
+  5: ['push_subscriptions', 'notificacoes', 'entregas_push'],
+  6: ['impressoes', 'dispositivos_impressao', 'pareamentos_impressao'],
+  7: ['controle_seeds'],
+  8: ['infinitepay_credenciais', 'infinitepay_configuracoes', 'infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes'],
+  9: ['infinitepay_inbox', 'eventos_outbox'],
+  10: ['catalogo_relatorios'],
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
-  { migration: 41, table: 'configuracoes_loja', column: 'modo_operacao' },
-  ...['codigo', 'filtros_config', 'colunas_config', 'limite_linhas', 'ativo'].map((column) => ({ migration: 27, table: 'catalogo_relatorios', column })),
-  ...['installation_id', 'credencial_hash', 'status', 'turno_ativo'].map((column) => ({ migration: 40, table: 'dispositivos_impressao', column })),
-  ...['codigo_hash', 'dispositivo_id', 'expira_em', 'usado_em'].map((column) => ({ migration: 40, table: 'pareamentos_impressao', column })),
-  ...['dispositivo_id', 'destino', 'dedup_key', 'disponivel_em', 'envio_iniciado_em', 'enviado_em', 'resultado'].map((column) => ({ migration: 40, table: 'impressoes', column })),
-  ...['metodo_impressao', 'imprimir_pedidos_painel'].map((column) => ({ migration: 40, table: 'configuracoes_loja', column })),
-  ...['ativo', 'pix_habilitado', 'credito_habilitado', 'handle', 'credencial_id', 'backend_public_url', 'redirect_url', 'assured_installments', 'versao'].map((column) => ({ migration: 42, table: 'infinitepay_configuracoes', column })),
-  ...['handle', 'api_key_ciphertext', 'key_version'].map((column) => ({ migration: 42, table: 'infinitepay_credenciais', column })),
-  ...['fluxo_pagamento', 'liberado_operacionalmente_em', 'confirmacao_liberacao_id'].map((column) => ({ migration: 43, table: 'pedidos', column })),
-  ...['pedido_id', 'order_nsu', 'estado', 'valor_centavos', 'metodos_permitidos', 'payload_json', 'payload_hash', 'credencial_id', 'handle_snapshot', 'checkout_url', 'valid_until', 'criacao_iniciada_em'].map((column) => ({ migration: 43, table: 'infinitepay_tentativas', column })),
-  ...['pedido_id', 'tentativa_id', 'transaction_nsu', 'amount', 'paid_amount', 'capture_method', 'classificacao', 'provider_verified_at', 'evidence_json'].map((column) => ({ migration: 43, table: 'infinitepay_transacoes', column })),
-  ...['transacao_id', 'pedido_id', 'tentativa_id', 'elegivel', 'verificado_em', 'consulta_json', 'evidencia_json', 'hash_evidencia'].map((column) => ({ migration: 43, table: 'infinitepay_confirmacoes', column })),
-  ...['infinitepay_inbox', 'eventos_outbox'].flatMap((table) => ['estado', 'tentativas', 'disponivel_em', 'lease_ate', 'lease_token', 'ultimo_erro', 'criado_em', 'atualizado_em'].map((column) => ({ migration: 44, table, column }))),
-  ...['tentativa_id', 'transaction_nsu', 'slug', 'origem', 'event_type', 'dedup_key', 'resultado_json'].map((column) => ({ migration: 44, table: 'infinitepay_inbox', column })),
-  ...['pedido_id', 'tipo', 'event_id', 'payload'].map((column) => ({ migration: 44, table: 'eventos_outbox', column })),
+  ...['tipo_pao_id', 'tipo_pao_nome_snapshot', 'acrescimo_pao_snapshot'].map((column) => ({ migration: 4, table: 'itens_pedido', column })),
+  { migration: 2, table: 'configuracoes_loja', column: 'modo_operacao' },
+  ...['codigo', 'filtros_config', 'colunas_config', 'limite_linhas', 'ativo'].map((column) => ({ migration: 10, table: 'catalogo_relatorios', column })),
+  ...['installation_id', 'credencial_hash', 'status', 'turno_ativo'].map((column) => ({ migration: 6, table: 'dispositivos_impressao', column })),
+  ...['codigo_hash', 'dispositivo_id', 'expira_em', 'usado_em'].map((column) => ({ migration: 6, table: 'pareamentos_impressao', column })),
+  ...['dispositivo_id', 'destino', 'dedup_key', 'disponivel_em', 'envio_iniciado_em', 'enviado_em', 'resultado'].map((column) => ({ migration: 6, table: 'impressoes', column })),
+  ...['metodo_impressao', 'imprimir_pedidos_painel'].map((column) => ({ migration: 2, table: 'configuracoes_loja', column })),
+  ...['ativo', 'pix_habilitado', 'credito_habilitado', 'handle', 'credencial_id', 'backend_public_url', 'redirect_url', 'assured_installments', 'versao'].map((column) => ({ migration: 8, table: 'infinitepay_configuracoes', column })),
+  ...['handle', 'api_key_ciphertext', 'key_version'].map((column) => ({ migration: 8, table: 'infinitepay_credenciais', column })),
+  ...['fluxo_pagamento', 'liberado_operacionalmente_em', 'confirmacao_liberacao_id'].map((column) => ({ migration: 8, table: 'pedidos', column })),
+  ...['pedido_id', 'order_nsu', 'estado', 'valor_centavos', 'metodos_permitidos', 'payload_json', 'payload_hash', 'credencial_id', 'handle_snapshot', 'checkout_url', 'valid_until', 'criacao_iniciada_em'].map((column) => ({ migration: 8, table: 'infinitepay_tentativas', column })),
+  ...['pedido_id', 'tentativa_id', 'transaction_nsu', 'amount', 'paid_amount', 'capture_method', 'classificacao', 'provider_verified_at', 'evidence_json'].map((column) => ({ migration: 8, table: 'infinitepay_transacoes', column })),
+  ...['transacao_id', 'pedido_id', 'tentativa_id', 'elegivel', 'verificado_em', 'consulta_json', 'evidencia_json', 'hash_evidencia'].map((column) => ({ migration: 8, table: 'infinitepay_confirmacoes', column })),
+  ...['infinitepay_inbox', 'eventos_outbox'].flatMap((table) => ['estado', 'tentativas', 'disponivel_em', 'lease_ate', 'lease_token', 'ultimo_erro', 'criado_em', 'atualizado_em'].map((column) => ({ migration: 9, table, column }))),
+  ...['tentativa_id', 'transaction_nsu', 'slug', 'origem', 'event_type', 'dedup_key', 'resultado_json'].map((column) => ({ migration: 9, table: 'infinitepay_inbox', column })),
+  ...['pedido_id', 'tipo', 'event_id', 'payload'].map((column) => ({ migration: 9, table: 'eventos_outbox', column })),
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
-  { migration: 27, name: 'catalogo_relatorios_codigo_unique' },
-  { migration: 40, name: 'impressoes_destino_fila_idx' },
-  { migration: 40, name: 'impressoes_dedup_key_unique' },
-  ...['pedidos_liberacao_operacional_idx', 'infinitepay_tentativas_pedido_id_unique', 'infinitepay_tentativas_order_nsu_unique', 'infinitepay_transacoes_transaction_nsu_unique', 'infinitepay_confirmacoes_transacao_id_unique'].map((name) => ({ migration: 43, name })),
-  ...['infinitepay_inbox_dedup_key_unique', 'infinitepay_inbox_fila_idx', 'eventos_outbox_event_id_unique', 'eventos_outbox_fila_idx'].map((name) => ({ migration: 44, name })),
+  { migration: 10, name: 'catalogo_relatorios_codigo_unique' },
+  { migration: 6, name: 'impressoes_destino_fila_idx' },
+  { migration: 6, name: 'impressoes_dedup_key_unique' },
+  ...['pedidos_liberacao_operacional_idx', 'infinitepay_tentativas_pedido_id_unique', 'infinitepay_tentativas_order_nsu_unique', 'infinitepay_transacoes_transaction_nsu_unique', 'infinitepay_confirmacoes_transacao_id_unique'].map((name) => ({ migration: 8, name })),
+  ...['infinitepay_inbox_dedup_key_unique', 'infinitepay_inbox_fila_idx', 'eventos_outbox_event_id_unique', 'eventos_outbox_fila_idx'].map((name) => ({ migration: 9, name })),
 ]);
 
 export const FINAL_DOMAIN_TABLES = Object.freeze(
@@ -213,13 +197,6 @@ export function expectedTablesForMigrationCount(migrationCount) {
     return [...new Set(tables)].sort();
 }
 
-function minimumMigrationForSeeds(seedCount) {
-  if (seedCount === 0) return 0;
-  if (seedCount <= 8) return 25;
-  if (seedCount === 9) return 26;
-  if (seedCount >= 14) return 42;
-  return 27;
-}
 
 export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const actual = [...new Set(tableNames ?? [])].sort();
@@ -228,7 +205,7 @@ export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const expectedSet = new Set(expected);
     const missing = expected.filter((table) => !actualSet.has(table));
     const unknown = actual.filter((table) => !expectedSet.has(table));
-    const stageMismatch = seeds.applied > 0 && migrations.applied < minimumMigrationForSeeds(seeds.applied);
+    const stageMismatch = seeds.applied > 0 && migrations.applied < EXPECTED_MIGRATION_TOTAL;
     if (missing.length || unknown.length || stageMismatch) {
         return { state: 'TEST_INSEGURO', missing, unknown, stage_mismatch: stageMismatch };
     }

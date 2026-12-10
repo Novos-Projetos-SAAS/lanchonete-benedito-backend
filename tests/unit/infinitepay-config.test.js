@@ -15,7 +15,7 @@ function fixture() {
   };
   return { repo, credentials };
 }
-const settings = { ativo: true, credito_habilitado: true, pix_habilitado: true, handle: 'crepe-mania', api_key: 'inchk_fixture', backend_public_url: 'https://api.example.test', redirect_url: 'https://front.example.test/pedido/confirmado', versao: 1 };
+const settings = { ativo: true, credito_habilitado: true, pix_habilitado: true, handle: 'loja-teste', api_key: 'inchk_fixture', backend_public_url: 'https://api.example.test', redirect_url: 'https://front.example.test/pedido/confirmado', versao: 1 };
 
 describe('configuracao financeira', () => {
   it('comeca desligada e cifra/omite segredo, preservando a versao antiga na rotacao', async () => {

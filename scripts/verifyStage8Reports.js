@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
-import { REPORT_FUNCTION_NAMES } from '../src/database/reportFunctions.js';
+import { REPORT_FUNCTION_NAMES } from '../src/database/sql/reportFunctions.js';
 import { closeDb, getDb } from '../src/database/connection.js';
 import { authService } from '../src/services/authService.js';
 import { reportService } from '../src/services/reportService.js';

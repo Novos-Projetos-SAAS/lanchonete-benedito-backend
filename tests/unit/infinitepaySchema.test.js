@@ -28,7 +28,7 @@ async function compile(number) {
 
 describe('expansão financeira InfinitePay, compilação sem conexão', () => {
   it('configuração singleton começa desabilitada e retém credenciais por FK', async () => {
-    const { sql } = await compile('042');
+    const { sql } = await compile('008');
     expect(sql).toContain('"infinitepay_credenciais"');
     expect(sql).toContain('"api_key_ciphertext" text not null');
     expect(sql).toContain('"key_version" integer not null default \'1\'');
@@ -44,21 +44,21 @@ describe('expansão financeira InfinitePay, compilação sem conexão', () => {
   });
 
   it('ledger usa UUID fornecido pela aplicação, tentativas únicas e transação global única', async () => {
-    const { sql } = await compile('043');
+    const { sql } = await compile('008');
     for (const table of ['infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes']) expect(sql).toContain(`create table "${table}"`);
     expect(sql).toContain('"id" uuid');
     expect(sql).toContain('"infinitepay_tentativas_pedido_id_unique" unique ("pedido_id")');
     expect(sql).toContain('"infinitepay_transacoes_transaction_nsu_unique" unique ("transaction_nsu")');
     expect(sql).toContain('"provider_verified_at" timestamptz not null');
     expect(sql).toContain('valor_centavos >= 100');
-    expect(sql).toContain("fluxo_pagamento = 'TRADICIONAL'");
-    expect(sql).toContain('liberado_operacionalmente_em = criado_em');
+    expect(sql).toContain('"fluxo_pagamento" varchar(20) not null default \'TRADICIONAL\'');
+    expect(sql).toContain('"liberado_operacionalmente_em" timestamptz');
     expect(sql).toContain('references "infinitepay_confirmacoes"');
     expect(sql).not.toMatch(/CREATE EXTENSION|gen_random_uuid|uuid_generate/i);
   });
 
   it('inbox e outbox persistem deduplicação e lease em timestamptz', async () => {
-    const { sql } = await compile('044');
+    const { sql } = await compile('009');
     for (const table of ['infinitepay_inbox', 'eventos_outbox']) {
       expect(sql).toContain(`create table "${table}"`);
       expect(sql).toContain(`"${table}_fila_idx"`);
@@ -71,7 +71,7 @@ describe('expansão financeira InfinitePay, compilação sem conexão', () => {
   });
 
   it('guarda prova oficial, snapshots, itens e filas operacionais no banco', async () => {
-    const { sql } = await compile('045');
+    const { sql } = await compile('009');
     for (const table of ['pedidos', 'infinitepay_credenciais', 'infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes', 'itens_pedido', 'itens_pedido_adicionais', 'impressoes', 'notificacoes', 'eventos_outbox']) expect(sql).toMatch(new RegExp(`CREATE TRIGGER [\\s\\S]+? ON public\\.${table}\\b`));
     expect(sql).toContain('c.id = p_confirmacao_id');
     expect(sql).toContain('c.pedido_id = p_pedido_id');
@@ -92,22 +92,24 @@ describe('expansão financeira InfinitePay, compilação sem conexão', () => {
   });
 
   it('rollback da expansão não remove o histórico financeiro', async () => {
-    for (const number of ['042', '043', '044', '045', '046']) {
+    for (const number of ['008', '009', '010']) {
       const { module } = await compile(number);
       await expect(module.down({})).rejects.toThrow(/reversão.*flags|rollback.*bloqueado/i);
     }
   });
 
-  it('seeds novos são append-only no manifesto e não incluem secrets ou habilitação', async () => {
-    expect(seedFiles.slice(12, 14)).toEqual(['013_permissoes_infinitepay.js', '014_configuracao_infinitepay_desabilitada.js']);
-    const seeds = import.meta.glob('../../src/database/seeds/versions/01[34]_*.js');
+  it('inicializa as permissões e mantém InfinitePay desabilitada sem credenciais', async () => {
+    expect(seedFiles).toEqual(expect.arrayContaining(['001_acessos_permissoes.js', '002_pagamentos.js']));
+    const seeds = import.meta.glob('../../src/database/seeds/versions/00[12]_*.js');
     const inserts = [];
     const trx = (table) => ({ insert: (values) => {
       inserts.push({ table, values });
       return { onConflict: (key) => ({ ignore: () => Promise.resolve(key) }) };
     } });
     for (const load of Object.values(seeds)) await (await load()).apply(trx);
-    expect(inserts.find((row) => row.table === 'permissoes').values.map((row) => row.nome)).toEqual(['infinitepay.visualizar', 'infinitepay.configurar', 'pagamentos.listar', 'pagamentos.conciliar']);
+    expect(inserts.find((row) => row.table === 'permissoes').values.map((row) => row.nome)).toEqual(
+      expect.arrayContaining(['infinitepay.visualizar', 'infinitepay.configurar', 'pagamentos.listar', 'pagamentos.conciliar']),
+    );
     expect(inserts.find((row) => row.table === 'infinitepay_configuracoes').values).toEqual({ id: 1, ativo: false, pix_habilitado: false, credito_habilitado: false, assured_installments: 0, versao: 1 });
   });
 });

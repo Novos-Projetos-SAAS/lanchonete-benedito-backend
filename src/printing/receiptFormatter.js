@@ -54,7 +54,7 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
     const category = clean(item.categoria_nome_snapshot) || clean(item.tipo_produto_snapshot);
     const product = clean(item.produto_nome_snapshot);
     // A categoria precisa acompanhar o nome na mesma entrada da comanda:
-    // nomes como "Calabresa" se repetem em crepes, pasteis e pizzas.
+    // nomes como "Calabresa" se repetem em pastéis e pizzas.
     const itemLabel = category ? `${category} - ${product}` : product;
     // Separar a descricao dos valores evita precos "soltos" quando a bobina
     // quebra uma linha longa (58 mm = 32 colunas).

@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { STORE_NAME } from '../src/config/brand.js';
 import { REPORT_CATALOG_BY_CODE } from '../src/config/reportCatalog.js';
 import { generateReportPdf } from '../src/services/reportPdfService.js';
 
@@ -8,7 +9,7 @@ const output = join(root, 'output', 'pdf');
 await mkdir(output, { recursive: true });
 
 const store = {
-  nome_fantasia: 'Lanchonete Shirley - TEST',
+  nome_fantasia: `${STORE_NAME} - TEST`,
   telefone: '(18) 0000-0000',
   whatsapp: '(18) 90000-0000',
   endereco_trailer: 'Praça TEST, sem número',

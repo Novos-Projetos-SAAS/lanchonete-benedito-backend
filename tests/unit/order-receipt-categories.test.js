@@ -12,7 +12,7 @@ const order = {
   total: '30.00',
   metodo_pagamento_nome_snapshot: 'Pix',
   itens: [
-    { quantidade: 2, produto_nome_snapshot: 'Calabresa', categoria_nome_snapshot: 'Crepes salgados', tipo_produto_snapshot: 'CREPE', subtotal: '20.00', adicionais: [] },
+    { quantidade: 2, produto_nome_snapshot: 'Calabresa', categoria_nome_snapshot: 'Pastéis salgados', tipo_produto_snapshot: 'PASTEL', subtotal: '20.00', adicionais: [] },
     { quantidade: 1, produto_nome_snapshot: 'Calabresa', categoria_nome_snapshot: 'Pizzas salgadas', tipo_produto_snapshot: 'PIZZA', subtotal: '10.00', adicionais: [] },
   ],
 };
@@ -21,15 +21,15 @@ describe('categoria nos itens da comanda', () => {
   it.each([32, 48])('identifica categorias de produtos homonimos em bobina de %i colunas', (columns) => {
     const text = formatTextReceipt(order, { columns });
     const unwrapped = text.replace(/\s+/g, ' ');
-    expect(unwrapped).toContain('2x Crepes salgados - Calabresa Total do item: R$ 20,00');
+    expect(unwrapped).toContain('2x Pastéis salgados - Calabresa Total do item: R$ 20,00');
     expect(unwrapped).toContain('1x Pizzas salgadas - Calabresa Total do item: R$ 10,00');
   });
 
   it('preserva tipo como alternativa em snapshot antigo sem nome de categoria', () => {
     const text = formatTextReceipt({
-      ...order, itens: [{ quantidade: 2, produto_nome_snapshot: 'Calabresa', tipo_produto_snapshot: 'CREPE', subtotal: '20.00', adicionais: [] }],
+      ...order, itens: [{ quantidade: 2, produto_nome_snapshot: 'Calabresa', tipo_produto_snapshot: 'PASTEL', subtotal: '20.00', adicionais: [] }],
     });
-    expect(text.replace(/\s+/g, ' ')).toContain('2x CREPE - Calabresa Total do item: R$ 20,00');
+    expect(text.replace(/\s+/g, ' ')).toContain('2x PASTEL - Calabresa Total do item: R$ 20,00');
   });
 
   it.each([32, 48])('distingue adicional pago de item duplicado na bobina de %i colunas', (columns) => {
@@ -72,7 +72,7 @@ describe('categoria nos itens da comanda', () => {
       itens: [{
         quantidade: 2,
         produto_nome_snapshot: 'Calabresa',
-        categoria_nome_snapshot: 'Crepes salgados',
+        categoria_nome_snapshot: 'Pastéis salgados',
         subtotal: '30.00',
         adicionais: [{ quantidade_por_unidade: 1, nome_snapshot: 'Queijo', subtotal: '10.00' }],
       }],
@@ -82,7 +82,7 @@ describe('categoria nos itens da comanda', () => {
   });
 
   it('aplica categoria tambem na comanda HTML', () => {
-    expect(formatHtmlReceipt(order)).toContain('Crepes salgados');
+    expect(formatHtmlReceipt(order)).toContain('Pastéis salgados');
     expect(formatHtmlReceipt(order)).toContain('Pizzas salgadas');
   });
 });

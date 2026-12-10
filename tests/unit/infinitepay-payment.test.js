@@ -17,9 +17,9 @@ function checkoutFixture() {
     order: { id: '1', cliente_nome: 'Marcos Silva', cliente_telefone: '18991978281', total: '71.00', taxa_entrega: '5.00', desconto: '0.00', codigo_acompanhamento: 'a'.repeat(32) },
     priced: { items: [
       { quantidade: 1, preco_unitario: '18.00', produto_nome_snapshot: 'Pastel de Carne', adicionais: [] },
-      { quantidade: 2, preco_unitario: '24.00', produto_nome_snapshot: 'Crepe de Frango', adicionais: [{ nome_snapshot: 'Bacon', quantidade_por_unidade: 2 }], observacoes: 'Sem cebola' },
+      { quantidade: 2, preco_unitario: '24.00', produto_nome_snapshot: 'Lanche de Frango', adicionais: [{ nome_snapshot: 'Bacon', quantidade_por_unidade: 2 }], observacoes: 'Sem cebola' },
     ] },
-    config: { handle: 'crepe-mania', credencial_id: 1, backend_public_url: 'https://api.example.test', redirect_url: 'https://front.example.test/pedido/confirmado' },
+    config: { handle: 'loja-teste', credencial_id: 1, backend_public_url: 'https://api.example.test', redirect_url: 'https://front.example.test/pedido/confirmado' },
   };
 }
 
@@ -31,12 +31,12 @@ describe('payload do checkout', () => {
     const attempt = await new InfinitepayPaymentService({ repo: f.repo, key: () => key }).prepare(trx, f.order, f.priced, f.config, ['pix', 'credit_card'], 'marcos@example.invalid');
     expect(attempt.payload_json.items).toEqual([
       { quantity: 1, price: 1800, description: 'Pastel de Carne' },
-      { quantity: 2, price: 2400, description: 'Crepe de Frango - Adicional: 2x Bacon - Sem cebola' },
+      { quantity: 2, price: 2400, description: 'Lanche de Frango - Adicional: 2x Bacon - Sem cebola' },
       { quantity: 1, price: 500, description: 'Taxa de entrega' },
     ]);
     expect(attempt.payload_json.customer).toEqual({ name: 'Marcos Silva', phone_number: '+5518991978281', email: 'marcos@example.invalid' });
     expect(attempt.payload_json.items.reduce((sum, item) => sum + item.quantity * item.price, 0)).toBe(attempt.valor_centavos);
-    expect(attempt.payload_json).toMatchObject({ handle: 'crepe-mania', order_nsu: attempt.order_nsu, webhook: { url: 'https://api.example.test/api/v1/pagamentos/webhook/infinitepay' }, options: { single_payment: true, payment_methods_enabled: ['pix', 'credit_card'] } });
+    expect(attempt.payload_json).toMatchObject({ handle: 'loja-teste', order_nsu: attempt.order_nsu, webhook: { url: 'https://api.example.test/api/v1/pagamentos/webhook/infinitepay' }, options: { single_payment: true, payment_methods_enabled: ['pix', 'credit_card'] } });
     expect(new URL(attempt.payload_json.redirect_url).searchParams.get('codigo')).toBe(f.order.codigo_acompanhamento);
     expect(attempt.payload_hash).toBe(stableHash(attempt.payload_json));
     expect(f.repo.insertAttempt).toHaveBeenCalledWith(attempt, trx);
@@ -67,8 +67,8 @@ describe('payload do checkout', () => {
     const attempt = await new InfinitepayPaymentService({ repo: f.repo, key: () => key }).prepare({}, f.order, f.priced, f.config, ['pix', 'credit_card']);
     expect(attempt.payload_json.items).toEqual([
       { quantity: 1, price: 1800, description: 'Pastel de Carne' },
-      { quantity: 1, price: 2399, description: 'Crepe de Frango - Adicional: 2x Bacon - Sem cebola' },
-      { quantity: 1, price: 2400, description: 'Crepe de Frango - Adicional: 2x Bacon - Sem cebola' },
+      { quantity: 1, price: 2399, description: 'Lanche de Frango - Adicional: 2x Bacon - Sem cebola' },
+      { quantity: 1, price: 2400, description: 'Lanche de Frango - Adicional: 2x Bacon - Sem cebola' },
       { quantity: 1, price: 500, description: 'Taxa de entrega' },
     ]);
     expect(attempt.payload_json.items.reduce((sum, item) => sum + item.quantity * item.price, 0)).toBe(7099);
@@ -85,7 +85,7 @@ describe('payload do checkout', () => {
 
 function fixture() {
   const order = { id: '1', total: '15.00', status: 'PENDENTE', fluxo_pagamento: 'INFINITEPAY', codigo_acompanhamento: 'a'.repeat(32) };
-  const attempt = { id: 'attempt-1', pedido_id: '1', order_nsu: 'order-1', estado: 'AGUARDANDO_CRIACAO', valor_centavos: '1500', metodos_permitidos: ['pix', 'credit_card'], credencial_id: 1, handle_snapshot: 'crepe-mania', payload_json: { order_nsu: 'order-1' }, valid_until: new Date(Date.now() + 3600000) };
+  const attempt = { id: 'attempt-1', pedido_id: '1', order_nsu: 'order-1', estado: 'AGUARDANDO_CRIACAO', valor_centavos: '1500', metodos_permitidos: ['pix', 'credit_card'], credencial_id: 1, handle_snapshot: 'loja-teste', payload_json: { order_nsu: 'order-1' }, valid_until: new Date(Date.now() + 3600000) };
   const transactions = [];
   const confirmations = [];
   let tail = Promise.resolve();
@@ -95,7 +95,7 @@ function fixture() {
     attempt: vi.fn(async () => ({ ...attempt })),
     attemptForOrder: vi.fn(async () => ({ ...attempt })),
     order: vi.fn(async () => ({ ...order })),
-    credential: vi.fn(async () => ({ id: 1, handle: 'crepe-mania', api_key_ciphertext: encryptApiKey('inchk_fixture', key, 'crepe-mania') })),
+    credential: vi.fn(async () => ({ id: 1, handle: 'loja-teste', api_key_ciphertext: encryptApiKey('inchk_fixture', key, 'loja-teste') })),
     updateAttempt: vi.fn(async (_id, patch) => Object.assign(attempt, patch)),
     claimCheckout: vi.fn(async () => db.transaction(async () => {
       if (attempt.estado !== 'AGUARDANDO_CRIACAO') return null;
@@ -108,7 +108,7 @@ function fixture() {
     transactionForAttempt: vi.fn(async () => transactions.find((item) => item.classificacao === 'ELEGIVEL') ?? null),
     configuration: vi.fn(async () => ({ ativo: false })),
   };
-  const client = { createLink: vi.fn(async () => ({ url: 'https://buy.infinitepay.io/crepe-mania/x' })), checkPayment: vi.fn(async () => paid) };
+  const client = { createLink: vi.fn(async () => ({ url: 'https://buy.infinitepay.io/loja-teste/x' })), checkPayment: vi.fn(async () => paid) };
   const release = vi.fn(async (_trx, current, confirmationId) => { Object.assign(order, { confirmacao_liberacao_id: confirmationId, liberado_operacionalmente_em: new Date(), status_pagamento: 'PAGO' }); return current; });
   return { repo, client, release, order, attempt, transactions, confirmations, audit: { registrar: vi.fn(async () => {}) } };
 }
@@ -123,7 +123,7 @@ describe('pagamento oficial e liberacao', () => {
     const checkout = service.checkout(f.attempt.id);
     await vi.waitFor(() => expect(respond).toBeTypeOf('function'));
     await service.verifyAttempt(f.attempt.id, hints);
-    respond({ url: 'https://buy.infinitepay.io/crepe-mania/x' });
+    respond({ url: 'https://buy.infinitepay.io/loja-teste/x' });
     await checkout;
     expect(f.attempt.estado).toBe('PAGO_VERIFICADO');
     expect(f.release).toHaveBeenCalledTimes(1);
@@ -147,7 +147,7 @@ describe('pagamento oficial e liberacao', () => {
     expect(f.release).toHaveBeenCalledTimes(1);
     expect(f.transactions).toHaveLength(1);
     expect(f.confirmations).toHaveLength(1);
-    expect(f.client.checkPayment).toHaveBeenCalledWith('inchk_fixture', { handle: 'crepe-mania', order_nsu: 'order-1', transaction_nsu: 'tx-1', slug: 'invoice-1' });
+    expect(f.client.checkPayment).toHaveBeenCalledWith('inchk_fixture', { handle: 'loja-teste', order_nsu: 'order-1', transaction_nsu: 'tx-1', slug: 'invoice-1' });
     expect(f.transactions[0].paid_amount).toBe(1510);
     expect(f.transactions[0].receipt_url).toBeNull();
   });

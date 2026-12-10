@@ -10,8 +10,7 @@ Crie um banco PostgreSQL vazio exclusivo do Castro Pires. Para a suíte de integ
 npm ci
 cp .env.example .env
 # Preencha DATABASE_URL, JWT_SECRET e ADMIN_NAME/EMAIL/PASSWORD.
-npm run db:migrate
-npm run db:seed
+npm run db:deploy
 npm run dev
 ```
 
@@ -19,7 +18,7 @@ No PowerShell, use `Copy-Item .env.example .env`. Gere um `JWT_SECRET` exclusivo
 
 A API local usa `http://localhost:3333/api/v1`. Consulte `/api/v1/health`, `/api/v1/ready` e `/docs`. Use essa API no frontend Castro Pires. A loja começa fechada, com catálogo vazio. Cadastre as categorias, os produtos e os horários no painel antes de aceitar pedidos.
 
-As migrations são aplicadas na sequência versionada. O runner instala as seeds de estrutura, configuração e marca da Castro Pires. O catálogo e as imagens comerciais do sistema de origem ficam restritos ao histórico de seeds.
+A baseline por domínio cria a estrutura do banco. As seeds cadastram a conta administrativa, as permissões, os meios de pagamento, os relatórios e as configurações iniciais. Use `npm run db:deploy` para instalar em um banco vazio.
 
 ## Validação
 
