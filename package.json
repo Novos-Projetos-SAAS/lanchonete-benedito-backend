@@ -2,7 +2,7 @@
   "name": "lanchonete-benedito-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "API de pedidos, entrega e administração da Lanchonete Benedito",
+  "description": "API de pedidos, entrega e administração da Castro Pires",
   "type": "module",
   "engines": {
     "node": ">=22 <25"

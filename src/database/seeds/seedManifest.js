@@ -31,6 +31,7 @@ export const beneditoSeedFiles = [
   '013_permissoes_infinitepay.js',
   '014_configuracao_infinitepay_desabilitada.js',
   '017_configuracoes_benedito.js',
+  '018_nome_castro_pires.js',
 ];
 
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {

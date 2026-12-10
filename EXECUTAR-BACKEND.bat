@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-echo Publicando Lanchonete Benedito - backend...
+echo Publicando Castro Pires - backend...
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0publicar-backend.ps1"
 set "status=%ERRORLEVEL%"

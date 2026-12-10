@@ -45,5 +45,5 @@ describe('Crepe Mania: fluxo de produto sem pão', () => {
 it('carrega somente seeds estruturais e a configuração de loja do Benedito', async () => {
   const descriptors = await loadSeedDescriptors();
   expect(descriptors.map(({ file }) => Number(file.slice(0, 3))))
-    .toEqual([1, 2, 3, 7, 8, 9, 10, 13, 14, 17]);
+    .toEqual([1, 2, 3, 7, 8, 9, 10, 13, 14, 17, 18]);
 });

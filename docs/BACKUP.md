@@ -1,11 +1,11 @@
-# Backup PostgreSQL da Lanchonete Benedito
+# Backup PostgreSQL da Castro Pires
 
 O workflow [Database Automático Backup](../.github/workflows/backup.yml) roda sob demanda no GitHub Actions. Pode executar com o backend desligado.
 
 ## Acionamento
 
 - Para executar, selecione Database Automático Backup em Actions e clique em Run workflow na branch `main`.
-- O job exige o repositório Benedito e a variável `BENEDITO_BACKUP_ENABLED=true`.
+- O job exige o repositório Castro Pires e a variável `BENEDITO_BACKUP_ENABLED=true`.
 - O limite do job é de 45 minutos. Execuções concorrentes aguardam o backup ativo.
 
 ## 1. Cloudflare R2
@@ -22,7 +22,7 @@ Use bucket privado e token exclusivos para backup.
 
 Crie um check exclusivo em https://healthchecks.io/:
 
-- Nome sugerido `Lanchonete Benedito - Backup PostgreSQL`.
+- Nome sugerido `Castro Pires - Backup PostgreSQL`.
 - Configure o período do check de acordo com a rotina de operação manual.
 - Configure uma integração de alertas e teste o recebimento.
 
@@ -30,11 +30,11 @@ Copie a URL de ping do check, sem o sufixo /fail. Ela é secreta.
 
 ## 3. GitHub Actions Secrets
 
-Crie os seis secrets no [repositório do Benedito](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/settings/secrets/actions).
+Crie os seis secrets no [repositório do Castro Pires](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/settings/secrets/actions).
 
 | Secret | Valor |
 | --- | --- |
-| BENEDITO_DATABASE_URL | URL direta com TLS do PostgreSQL exclusivo do Benedito, com permissão de leitura dos objetos a copiar |
+| BENEDITO_DATABASE_URL | URL direta com TLS do PostgreSQL exclusivo do Castro Pires, com permissão de leitura dos objetos a copiar |
 | BENEDITO_R2_ACCOUNT_ID | Account ID da Cloudflare |
 | BENEDITO_R2_ACCESS_KEY_ID | Access Key ID do token exclusivo |
 | BENEDITO_R2_SECRET_ACCESS_KEY | Secret Access Key do token exclusivo |
@@ -45,7 +45,7 @@ Confirme a identidade do banco e do bucket antes de habilitar o job. Para Neon, 
 
 ## 4. Primeiro backup
 
-1. Abra [Actions do backend Benedito](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/actions).
+1. Abra [Actions do backend Castro Pires](https://github.com/Novos-Projetos-SAAS/lanchonete-benedito-backend/actions).
 2. Selecione Database Automático Backup e clique em Run workflow, branch main.
 3. Confirme que todos os passos ficaram verdes.
 4. Confira no bucket os dois objetos em `backups/postgres/YYYY/MM/` (datas UTC):

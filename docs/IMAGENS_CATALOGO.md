@@ -1,6 +1,6 @@
 # Associação das imagens do catálogo
 
-Registro histórico da Crepe Mania. Para o Benedito, publique as fotos autorizadas pelo painel. A seed 015 está fora da instalação ativa.
+Registro histórico da Crepe Mania. Para o Castro Pires, publique as fotos autorizadas pelo painel. A seed 015 está fora da instalação ativa.
 
 A seed versionada `015_imagens_produtos_crepe_mania.js` associa **68 dos 75 produtos** do catálogo inicial. As imagens WebP ficam no repositório frontend, em `public/images/produtos/`. Os quatro refrigerantes de marca e as três barcas aguardam confirmação do cliente; a lista está em `docs/produtos-sem-imagem.md` no frontend.
 
