@@ -82,6 +82,10 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
 export function formatTextReceipt(order, options) { return `${receiptLines(order, options).join('\n')}\n`; }
 
 export function formatHtmlReceipt(order) {
-  const body = receiptLines(order).map((line) => `<div>${escapeHtml(line) || '&nbsp;'}</div>`).join('');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comanda #${escapeHtml(order.id)}</title><style>@page{size:58mm auto;margin:2mm}body{width:54mm;margin:0;font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap}div{overflow-wrap:anywhere}</style></head><body>${body}</body></html>`;
+  const body = receiptLines(order, { columns: 23 }).map((line) => {
+    const text = escapeHtml(line) || '&nbsp;';
+    const emphasized = line.startsWith('PEDIDO #') || line.startsWith('TOTAL:');
+    return `<div>${emphasized ? `<strong>${text}</strong>` : text}</div>`;
+  }).join('');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comanda #${escapeHtml(order.id)}</title><style>@page{margin:2mm}body{width:54mm;max-width:100%;margin:0;font:14px/1.35 ui-monospace,monospace;white-space:pre-wrap}div{overflow-wrap:anywhere}strong{font-size:16px}</style></head><body>${body}</body></html>`;
 }

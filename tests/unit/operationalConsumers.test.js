@@ -102,12 +102,30 @@ describe('payment gates on operational consumers', () => {
     expect(queries.some(({ sql }) => sql.includes('from "impressoes"') && sql.includes('for update'))).toBe(false);
   });
 
-  it.each(['legacy', 'android'])('preserves %s reservation for a released current order', async (kind) => {
-    const job = { ...lease, destino: kind === 'legacy' ? 'AGENTE_LEGADO' : 'ANDROID_BLUETOOTH', status: 'PENDENTE' };
+  it.each([
+    ['legacy', 58],
+    ['android', 58],
+    ['android', 80],
+  ])('preserves bread and extras for a released %s reprint on %i mm paper', async (kind, paperWidth) => {
+    const item = { quantidade: 1, produto_nome_snapshot: 'X-Bacon', categoria_nome_snapshot: 'Lanches' };
+    const job = {
+      ...lease, destino: kind === 'legacy' ? 'AGENTE_LEGADO' : 'ANDROID_BLUETOOTH', status: 'PENDENTE', tipo: 'REIMPRESSAO',
+      payload_snapshot: {
+        ...released,
+        itens: [
+          { ...item, tipo_pao_nome_snapshot: 'Pão francês', acrescimo_pao_snapshot: '3.50', subtotal: '45.40', adicionais: [{ quantidade_por_unidade: 1, nome_snapshot: 'Queijo mussarela', subtotal: '2.00' }] },
+          { ...item, tipo_pao_nome_snapshot: 'Pão de hambúrguer', acrescimo_pao_snapshot: '0.00', subtotal: '39.90', adicionais: [] },
+        ],
+      },
+    };
     const { db, queries } = database((sql) => sql.includes('"lease_ate" <= CURRENT_TIMESTAMP') ? [] : sql.includes('from "impressoes"') ? [job] : sql.includes('from "pedidos"') ? [released] : sql.startsWith('update "impressoes"') && sql.includes('where "id"') ? [{ ...job, status: 'EM_PROCESSAMENTO', tentativas: 2 }] : []);
-    const result = kind === 'legacy' ? await new PrintingService(() => db).next() : await new AndroidPrintingService(() => db).reserve({ id: 3, turno_ativo: true });
+    const result = kind === 'legacy' ? await new PrintingService(() => db).next() : await new AndroidPrintingService(() => db).reserve({ id: 3, turno_ativo: true, bobina_mm: paperWidth });
     expect(result).toMatchObject({ pedido_id: 1, tentativa: 2, lease_token: expect.any(String) });
-    expect(kind === 'legacy' ? result.conteudo : result.conteudo_texto).toContain('PEDIDO #1');
+    const text = (kind === 'legacy' ? result.conteudo : result.conteudo_texto).replace(/\s+/g, ' ');
+    expect(text).toContain('PEDIDO #1');
+    expect(text).toContain('*** 2ª VIA ***');
+    expect(text).toContain('Pao: Pão francês (+R$ 3,50) Adicional: 1x Queijo mussarela Acrescimo: R$ 2,00 Total do item: R$ 45,40');
+    expect(text).toContain('Pao: Pão de hambúrguer (+R$ 0,00) Total do item: R$ 39,90');
     const locked = queries.filter(({ sql }) => sql.includes('for update'));
     expect(locked[0].sql).toContain('from "pedidos"');
     expect(locked[1].sql).toContain('from "impressoes"');
@@ -249,12 +267,12 @@ describe('payment gates on operational consumers', () => {
     expect(qzSignSchema.safeParse({ job_id: 8, request: '{}' }).success).toBe(true);
   });
 
-  it('signs only the exact server receipt of an eligible job', async () => {
+  it.each(['COMANDA', 'REIMPRESSAO'])('signs only the exact server receipt of an eligible %s job', async (tipo) => {
     const { publicKey } = configureQz();
-    const job = { ...lease, destino: 'AGENTE_LEGADO', status: 'PENDENTE', payload_snapshot: released };
+    const job = { ...lease, destino: 'AGENTE_LEGADO', status: 'PENDENTE', tipo, payload_snapshot: released };
     const { db } = database((sql) => sql.includes('from "pedidos"') ? [released] : sql.includes('from "impressoes"') ? [job] : []);
     const service = new PrintingService(() => db, { detail: async () => released });
-    const request = qzRequest(formatTextReceipt(released));
+    const request = qzRequest(formatTextReceipt(released, { secondCopy: tipo === 'REIMPRESSAO' }));
     const signature = await service.qzSign({ job_id: 8, request });
     const qzDigest = createHash('sha256').update(request).digest('hex');
     expect(verify('RSA-SHA512', Buffer.from(qzDigest), publicKey, Buffer.from(signature, 'base64'))).toBe(true);

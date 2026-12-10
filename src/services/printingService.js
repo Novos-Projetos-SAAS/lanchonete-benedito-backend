@@ -122,7 +122,8 @@ export class PrintingService {
       const leaseUntil = new Date(Date.now() + env.PRINT_LEASE_SECONDS * 1000);
       const [reserved] = await trx('impressoes').where({ id: job.id }).update({ status: 'EM_PROCESSAMENTO', tentativas: job.tentativas + 1, lease_ate: leaseUntil, lease_token_hash: sha256(leaseToken), atualizado_em: trx.fn.now() }).returning('*');
       const order = job.payload_snapshot?.itens ? job.payload_snapshot : job.tipo === 'TESTE' ? job.payload_snapshot : await this.orders.detail(job.pedido_id, trx);
-      return { id: reserved.id, pedido_id: reserved.pedido_id, tentativa: reserved.tentativas, lease_token: leaseToken, lease_ate: leaseUntil, formato: 'texto', conteudo: job.tipo === 'TESTE' ? formatPrintTest(order) : formatTextReceipt(order) };
+      const text = job.tipo === 'TESTE' ? formatPrintTest(order) : formatTextReceipt(order, { secondCopy: job.tipo === 'REIMPRESSAO' });
+      return { id: reserved.id, pedido_id: reserved.pedido_id, tentativa: reserved.tentativas, lease_token: leaseToken, lease_ate: leaseUntil, formato: 'texto', conteudo: text };
     });
   }
 
@@ -150,7 +151,7 @@ export class PrintingService {
       if (!job || String(job.pedido_id) !== String(candidate.pedido_id) || job.tipo !== candidate.tipo
         || (job.tipo !== 'TESTE' && job.destino !== 'AGENTE_LEGADO')) throw new AppError('Trabalho indisponivel para QZ.', 409, 'INVALID_PRINT_JOB');
       const snapshot = job.payload_snapshot?.itens ? job.payload_snapshot : current;
-      const text = job.tipo === 'TESTE' ? formatPrintTest(job.payload_snapshot) : formatTextReceipt(snapshot);
+      const text = job.tipo === 'TESTE' ? formatPrintTest(job.payload_snapshot) : formatTextReceipt(snapshot, { secondCopy: job.tipo === 'REIMPRESSAO' });
       const request = validateQzRequest(data.request, text);
       const signer = createSign('RSA-SHA512'); signer.update(sha256(request)); signer.end();
       const signature = signer.sign(env.QZ_PRIVATE_KEY, 'base64');

@@ -85,4 +85,15 @@ describe('categoria nos itens da comanda', () => {
     expect(formatHtmlReceipt(order)).toContain('Pastéis salgados');
     expect(formatHtmlReceipt(order)).toContain('Pizzas salgadas');
   });
+
+  it('usa texto ampliado e destaca pedido e total na bobina de 58 mm', () => {
+    const html = formatHtmlReceipt(order);
+    expect(html).toContain('font:14px/1.35');
+    expect(html).toContain('strong{font-size:16px}');
+    expect(html).toContain('<strong>PEDIDO #42</strong>');
+    expect(html).toContain('<strong>TOTAL: R$ 30,00</strong>');
+    const lines = [...html.matchAll(/<div>(.*?)<\/div>/g)].map((match) => match[1]);
+    expect(lines).toContain('-'.repeat(23));
+    expect(lines).not.toContain('-'.repeat(32));
+  });
 });
