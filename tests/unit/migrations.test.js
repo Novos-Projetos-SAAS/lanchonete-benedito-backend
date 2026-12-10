@@ -3,15 +3,15 @@ import knex from 'knex';
 import { seedFiles } from '../../src/database/seeds/seedManifest.js';
 
 const compiler = knex({ client: 'pg' });
-const migrationFiles = Array.from({ length: 47 }, (_, index) => `${String(index + 1).padStart(3, '0')}_`);
+const migrationFiles = Array.from({ length: 49 }, (_, index) => `${String(index + 1).padStart(3, '0')}_`);
 const reservedMigrations = new Set(['011_etapa_reservada.js', '012_etapa_reservada.js', '031_relatorio_reservado.js', '035_relatorio_reservado.js']);
 
 afterAll(async () => compiler.destroy());
 
 describe('migrations PostgreSQL', () => {
-  it('compila as 47 migrations para SQL sem executar DDL', async () => {
+  it('compila as 49 migrations para SQL sem executar DDL', async () => {
     const files = Object.keys(import.meta.glob('../../src/database/migrations/*.js')).sort();
-    expect(files).toHaveLength(47);
+    expect(files).toHaveLength(49);
     expect(files.map((file) => file.split('/').at(-1).slice(0, 4))).toEqual(migrationFiles);
 
     for (const file of files) {

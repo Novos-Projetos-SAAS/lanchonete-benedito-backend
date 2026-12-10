@@ -4,12 +4,13 @@ import { AppError } from '../utils/AppError.js';
 import { infinitepayConfigService } from './infinitepayConfigService.js';
 import { deriveOnlinePolicy } from '../payments/orderPaymentPolicy.js';
 
-function nestMenu({ categories, products, additionals }) {
+function nestMenu({ categories, products, breads = [], additionals }) {
   return categories.map((category) => ({
     ...category,
     produtos: products.filter((product) => String(product.categoria_id) === String(category.id))
       .map((product) => ({
       ...product,
+      tipos_pao: breads.filter((item) => String(item.produto_id) === String(product.id)),
       adicionais: additionals.filter((item) => String(item.produto_id) === String(product.id)),
       })),
   })).filter((category) => category.produtos.length > 0);
@@ -53,8 +54,8 @@ export class CatalogService {
   async getProductLinks(productId) {
     const product = await this.repository.find('produtos', productId);
     if (!product) throw new AppError('Produto nao encontrado.', 404, 'PRODUCT_NOT_FOUND');
-    const { additionals } = await this.repository.productLinks(productId);
-    return { produto_id: String(product.id), adicionais: additionals };
+    const { breads, additionals } = await this.repository.productLinks(productId);
+    return { produto_id: String(product.id), tipos_pao: breads, adicionais: additionals };
   }
 
   async validateProductActivation(product, trx) {
@@ -137,16 +138,29 @@ export class CatalogService {
   }
 
   async replaceLinks(type, productId, links, context) {
+    return this.replaceProductLinks(productId, { adicionais: links }, context);
+  }
+  async replaceProductLinks(productId, { tipos_pao: breads, adicionais: additionals }, context) {
     const db = this.repository.database;
     return db.transaction(async (trx) => {
-      const product = await this.repository.find('produtos', productId, trx);
+      const product = await this.repository.find('produtos', productId, trx, { lock: true });
       if (!product) throw new AppError('Produto nao encontrado.', 404, 'PRODUCT_NOT_FOUND');
-      const ids = links.map((item) => item.adicional_id);
-      if (new Set(ids.map(String)).size !== ids.length) throw new AppError('IDs duplicados nao sao permitidos.', 422, 'DUPLICATE_LINK');
-      await this.repository.replaceAdditionals(productId, links, trx);
+      const ids = additionals.map((item) => item.adicional_id);
+      const breadIds = breads?.map((item) => item.tipo_pao_id) ?? [];
+      if (new Set(ids.map(String)).size !== ids.length || new Set(breadIds.map(String)).size !== breadIds.length) {
+        throw new AppError('IDs duplicados nao sao permitidos.', 422, 'DUPLICATE_LINK');
+      }
+      await this.repository.replaceAdditionals(productId, additionals, trx);
+      if (breads) await this.repository.replaceBreads(productId, breads, trx);
       await this.validateProductActivation(product, trx);
-      await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'PRODUTO.ADICIONAIS', descricao: 'Opcoes do produto atualizadas', recursoTipo: 'produto', recursoId: productId, ...context, payload: { ids } });
-      return { produto_id: productId, quantidade_vinculos: links.length };
+      await auditService.registrar({
+        trx, usuarioId: context.user.id, acao: breads ? 'PRODUTO.VINCULOS' : 'PRODUTO.ADICIONAIS',
+        descricao: 'Opcoes do produto atualizadas', recursoTipo: 'produto', recursoId: productId, ...context,
+        payload: breads ? { adicionais: ids, tipos_pao: breadIds } : { ids },
+      });
+      if (!breads) return { produto_id: productId, quantidade_vinculos: additionals.length };
+      const saved = await this.repository.productLinks(productId, trx);
+      return { produto_id: String(product.id), tipos_pao: saved.breads, adicionais: saved.additionals };
     });
   }
 }

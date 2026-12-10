@@ -16,7 +16,7 @@ import { printingController } from '../controllers/printingController.js';
 import { uploadController } from '../controllers/uploadController.js';
 import { invitationAdminController } from '../controllers/invitationController.js';
 import { uploadSingleImage } from '../middlewares/upload.js';
-import { additionalLinksSchema, additionalSchema, breadSchema, cancelOrderSchema, catalogListQuerySchema, categorySchema, createInvitationSchema, createOrderSchema, createPrintPairingSchema, createUserSchema, deletePushSchema, idParamsSchema, invitationListQuerySchema, logListQuerySchema, orderListQuerySchema, orderStatusSchema, paginationSchema, paymentMethodSchema, paymentStatusSchema, permissionsSchema, printListQuerySchema, productListQuerySchema, productSchema, pushSubscriptionSchema, qzSignSchema, receiptQuerySchema, reportCodeParamsSchema, reportGenerateSchema, reportOptionParamsSchema, resetPasswordSchema, scheduleSchema, storeConfigSchema, storeStatusSchema, updateOrderSchema, updateUserSchema, userListQuerySchema } from '../validators/schemas.js';
+import { additionalLinksSchema, additionalSchema, breadSchema, cancelOrderSchema, catalogListQuerySchema, categorySchema, createInvitationSchema, createOrderSchema, createPrintPairingSchema, createUserSchema, deletePushSchema, idParamsSchema, invitationListQuerySchema, logListQuerySchema, orderListQuerySchema, orderStatusSchema, paginationSchema, paymentMethodSchema, paymentStatusSchema, permissionsSchema, printListQuerySchema, productLinksSchema, productListQuerySchema, productSchema, pushSubscriptionSchema, qzSignSchema, receiptQuerySchema, reportCodeParamsSchema, reportGenerateSchema, reportOptionParamsSchema, resetPasswordSchema, scheduleSchema, storeConfigSchema, storeStatusSchema, updateOrderSchema, updateUserSchema, userListQuerySchema } from '../validators/schemas.js';
 import { androidPrintingController } from '../controllers/androidPrintingController.js';
 
 export const adminRoutes = Router();
@@ -47,6 +47,7 @@ adminRoutes.patch('/produtos/:id/desativar', requirePermission('produtos.gerenci
 adminRoutes.post('/produtos/:id/reativar', requirePermission('produtos.gerenciar'), validate(idParamsSchema, 'params'), asyncHandler(productLifecycleController.reactivate));
 adminRoutes.post('/produtos/:id/restaurar', requirePermission('produtos.gerenciar'), validate(idParamsSchema, 'params'), asyncHandler(productLifecycleController.restore));
 adminRoutes.get('/produtos/:id/vinculos', requirePermission('produtos.listar'), validate(idParamsSchema, 'params'), asyncHandler(productLinksController.get));
+adminRoutes.put('/produtos/:id/vinculos', requirePermission('produtos.gerenciar'), validate(idParamsSchema, 'params'), validate(productLinksSchema), asyncHandler(productLinksController.replace));
 adminRoutes.put('/produtos/:id/adicionais', requirePermission('produtos.gerenciar'), validate(idParamsSchema, 'params'), validate(additionalLinksSchema), asyncHandler(productLinksController.additionals));
 adminRoutes.patch('/adicionais/:id/disponibilidade', requirePermission('adicionais.disponibilidade'), validate(idParamsSchema, 'params'), validate(z.object({ disponivel_hoje: z.boolean() }).strict()), asyncHandler(catalogController('adicionais').update));
 

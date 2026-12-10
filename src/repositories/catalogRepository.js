@@ -37,10 +37,11 @@ export class CatalogRepository {
     return { items, total: Number(count.total) };
   }
 
-  async find(name, id, trx = this.database, { includeDeleted = false } = {}) {
+  async find(name, id, trx = this.database, { includeDeleted = false, lock = false } = {}) {
     const { table, softDelete } = this.entity(name);
     const query = trx(table).where({ id });
     if (softDelete && !includeDeleted) query.whereNull('deletado_em');
+    if (lock) query.forUpdate();
     return query.first();
   }
 
@@ -82,9 +83,18 @@ export class CatalogRepository {
       .where({ 'p.ativo': true, 'p.disponivel_hoje': true, 'c.ativo': true }).whereNull('p.deletado_em').whereNull('c.deletado_em').whereNotNull('p.preco_base')
       .select('p.*', 'c.nome as categoria_nome').orderBy([{ column: 'p.ordem_exibicao', order: 'asc' }, { column: 'p.id', order: 'asc' }]);
     const ids = products.map((p) => p.id);
-    if (!ids.length) return { categories, products, additionals: [] };
-    const additionals = await trx('produto_adicionais as pa').join('adicionais as a', 'a.id', 'pa.adicional_id').whereIn('pa.produto_id', ids).where({ 'pa.ativo': true, 'a.ativo': true, 'a.disponivel_hoje': true }).whereNull('a.deletado_em').select('pa.produto_id', 'a.id', 'a.nome', 'a.descricao', 'a.preco', 'pa.max_quantidade_por_item', 'a.ordem_exibicao');
-    return { categories, products, additionals };
+    if (!ids.length) return { categories, products, breads: [], additionals: [] };
+    const [breads, additionals] = await Promise.all([
+      this.breadsByProducts(ids, trx).where({ 'pt.ativo': true, 't.ativo': true }).whereNotNull('t.acrescimo')
+        .select('pt.produto_id', 't.id', 't.codigo', 't.nome', 't.acrescimo', 't.ativo', 't.ordem_exibicao')
+        .orderBy(['t.ordem_exibicao', 't.id']),
+      trx('produto_adicionais as pa').join('adicionais as a', 'a.id', 'pa.adicional_id').whereIn('pa.produto_id', ids).where({ 'pa.ativo': true, 'a.ativo': true, 'a.disponivel_hoje': true }).whereNull('a.deletado_em').select('pa.produto_id', 'a.id', 'a.nome', 'a.descricao', 'a.preco', 'pa.max_quantidade_por_item', 'a.ordem_exibicao'),
+    ]);
+    return { categories, products, breads, additionals };
+  }
+
+  breadsByProducts(productIds, trx) {
+    return trx('produto_tipos_pao as pt').join('tipos_pao as t', 't.id', 'pt.tipo_pao_id').whereIn('pt.produto_id', productIds);
   }
 
   async catalogForPricing(productIds, paymentMethodId, trx = this.database) {
@@ -94,16 +104,25 @@ export class CatalogRepository {
     // mesmo client serao rejeitadas no pg 9. Mantenha esta leitura sequencial.
     const additionals = await trx('produto_adicionais as pa').join('adicionais as a', 'a.id', 'pa.adicional_id').whereIn('pa.produto_id', productIds).select('pa.produto_id', 'pa.ativo as vinculo_ativo', 'pa.max_quantidade_por_item', 'a.*');
     const paymentMethod = await trx('metodos_pagamento').where({ id: paymentMethodId, ativo: true }).first();
-    return { products, additionals, paymentMethod };
+    const breads = await this.breadsByProducts(productIds, trx)
+      .select('pt.produto_id', 'pt.ativo as vinculo_ativo', 't.id', 't.nome', 't.ativo', 't.acrescimo');
+    return { products, breads, additionals, paymentMethod };
   }
 
   async productLinks(productId, trx = this.database) {
+    const breads = await this.breadsByProducts([productId], trx)
+      .select('pt.tipo_pao_id', 'pt.ativo', 't.codigo', 't.nome', 't.acrescimo')
+      .orderBy(['t.ordem_exibicao', 't.id']);
     const additionals = await trx('produto_adicionais as pa')
       .join('adicionais as a', 'a.id', 'pa.adicional_id')
       .where({ 'pa.produto_id': productId })
       .select('pa.adicional_id', 'pa.max_quantidade_por_item', 'pa.ativo', 'a.nome', 'a.preco', 'a.disponivel_hoje', 'a.deletado_em')
       .orderBy([{ column: 'a.ordem_exibicao', order: 'asc' }, { column: 'a.id', order: 'asc' }]);
-    return { additionals };
+    return { breads, additionals };
+  }
+  async replaceBreads(productId, links, trx) {
+    await trx('produto_tipos_pao').where({ produto_id: productId }).delete();
+    if (links.length) await trx('produto_tipos_pao').insert(links.map(({ tipo_pao_id, ativo }) => ({ produto_id: productId, tipo_pao_id, ativo })));
   }
 
   async replaceAdditionals(productId, links, trx) {

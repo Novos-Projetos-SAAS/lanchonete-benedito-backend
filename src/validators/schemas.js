@@ -43,6 +43,7 @@ const addressSchema = z.object({
 
 const orderItemSchema = z.object({
     produto_id: id,
+    tipo_pao_id: id.optional().nullable(),
     quantidade: z.coerce.number().int().min(1).max(50),
     adicionais: z.array(z.object({ adicional_id: id, quantidade: z.coerce.number().int().min(1).max(20) }).strict()).max(30).default([]),
     observacoes: optionalText(300),
@@ -110,6 +111,9 @@ export const breadSchema = z.object({
 export const additionalSchema = z.object({ nome: shortText(120), descricao: optionalText(1000), preco: money, ativo: z.boolean().optional(), disponivel_hoje: z.boolean().optional(), ordem_exibicao: z.coerce.number().int().min(0).optional() }).strict();
 export const paymentMethodSchema = z.object({ codigo: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]+$/).max(40), nome: shortText(100), ativo: z.boolean().optional(), ordem_exibicao: z.coerce.number().int().min(0).optional() }).strict();
 export const additionalLinksSchema = z.object({ adicionais: z.array(z.object({ adicional_id: id, max_quantidade_por_item: z.coerce.number().int().min(1).max(20), ativo: z.boolean().default(true) }).strict()).max(100) }).strict();
+export const productLinksSchema = additionalLinksSchema.extend({
+  tipos_pao: z.array(z.object({ tipo_pao_id: id, ativo: z.boolean().default(true) }).strict()).max(100),
+});
 
 export const storeConfigSchema = z.object({ nome_fantasia: shortText(120).optional(), telefone: optionalText(30), whatsapp: optionalText(30), endereco_trailer: optionalText(500), referencia_trailer: optionalText(500), logo_url: z.string().url().max(2048).optional().nullable(), taxa_entrega: money.optional(), tempo_estimado_min: z.coerce.number().int().positive().max(1440).optional().nullable(), imprimir_automaticamente: z.boolean().optional(), nome_impressora: optionalText(120), metodo_impressao: z.enum(['DESABILITADA', 'ANDROID_BLUETOOTH', 'AGENTE_LEGADO']).optional(), imprimir_pedidos_painel: z.boolean().optional() }).strict();
 

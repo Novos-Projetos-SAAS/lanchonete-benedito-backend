@@ -21,6 +21,7 @@ export function catalogController(entity) {
 
 export const productLinksController = {
   async get(req, res) { return success(res, await catalogService.getProductLinks(req.params.id)); },
+  async replace(req, res) { return success(res, await catalogService.replaceProductLinks(req.params.id, req.body, requestAuditContext(req))); },
   async additionals(req, res) { return success(res, await catalogService.replaceLinks('additional', req.params.id, req.body.adicionais, requestAuditContext(req))); },
 };
 

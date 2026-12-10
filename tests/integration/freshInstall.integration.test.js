@@ -7,16 +7,16 @@ const db = enabled ? knex({ client: 'pg', connection: process.env.DATABASE_TEST_
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('Lanchonete Benedito: instalação em banco de testes isolado', () => {
-  it('aplica as 47 migrations e as seeds da instalação Benedito', async () => {
+  it('aplica as 49 migrations e as seeds da instalação Benedito', async () => {
     const appliedMigrations = await db('knex_migrations').orderBy('id');
     const appliedSeeds = await db('controle_seeds').orderBy('id');
-    expect(appliedMigrations).toHaveLength(47);
+    expect(appliedMigrations).toHaveLength(49);
     expect(appliedSeeds.map(({ nome_arquivo }) => nome_arquivo)).toEqual(beneditoSeedFiles);
   });
   it('começa com a loja fechada e o catálogo vazio', async () => {
     const tables = await db('information_schema.tables').where({ table_schema: 'public' }).pluck('table_name');
     expect(tables).toContain('tipos_pao');
-    expect(tables).not.toContain('produto_tipos_pao');
+    expect(tables).toContain('produto_tipos_pao');
     const store = await db('configuracoes_loja').where({ id: 1 }).first();
     expect(store).toMatchObject({ nome_fantasia: 'Lanchonete Benedito', aceitar_pedidos: false });
     for (const table of ['categorias_produtos', 'produtos', 'tipos_pao']) {

@@ -17,25 +17,25 @@ describe('Crepe Mania: fluxo de produto sem pão', () => {
     expect(result.items[0].adicionais[0].subtotal).toBe('6.00');
     expect(Object.keys(result.items[0])).not.toContain('tipo_pao_id');
   });
-  it('aceita pastel e acai no contrato generico de produtos', () => {
-    for (const tipo of ['CREPE', 'PASTEL', 'PIZZA', 'BEBIDA', 'SUCO', 'ACAI', 'OUTRO']) {
+  it('aceita lanche, porção, sobremesa e os tipos existentes no contrato de produtos', () => {
+    for (const tipo of ['LANCHE', 'PORCAO', 'SOBREMESA', 'CREPE', 'PASTEL', 'PIZZA', 'BEBIDA', 'SUCO', 'ACAI', 'OUTRO']) {
       const parsed = productSchema.safeParse({ categoria_id: '1', nome: 'Produto de teste', tipo, preco_base: '12.00' });
       expect(parsed.success).toBe(true);
     }
   });
-  it('nao aceita tipo_pao_id no payload de pedido', () => {
+  it('aceita pedidos com e sem tipo_pao_id', () => {
     expect(createOrderSchema.safeParse(baseOrder).success).toBe(true);
-    const old = structuredClone(baseOrder);
-    old.itens[0].tipo_pao_id = '2';
-    expect(createOrderSchema.safeParse(old).success).toBe(false);
+    const withBread = structuredClone(baseOrder);
+    withBread.itens[0].tipo_pao_id = '2';
+    expect(createOrderSchema.safeParse(withBread).success).toBe(true);
   });
   it('cadastra categorias de produtos do cliente, sem precos inventados', () => {
     expect(PRODUTOS).toHaveLength(75);
     for (const tipo of ['CREPE', 'PASTEL', 'PIZZA', 'BEBIDA', 'SUCO', 'ACAI']) expect(PRODUTOS.some((p) => p.tipo === tipo)).toBe(true);
   });
-  it('mantem migrations 001-047 e seeds 001-016 em sequencia numerica', async () => {
+  it('mantem migrations 001-049 e seeds 001-016 em sequencia numerica', async () => {
     const files = (await readdir(new URL('../../src/database/migrations/', import.meta.url))).filter((f) => /^\d{3}_.*\.js$/.test(f)).sort();
-    expect(files.map((f) => Number(f.slice(0, 3)))).toEqual(Array.from({ length: 47 }, (_, i) => i + 1));
+    expect(files.map((f) => Number(f.slice(0, 3)))).toEqual(Array.from({ length: 49 }, (_, i) => i + 1));
     expect(seedFiles.map((f) => Number(f.slice(0, 3)))).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     const tableMigration = await readFile(new URL('../../src/database/migrations/017_itens_pedido.js', import.meta.url), 'utf8');
     expect(tableMigration).not.toMatch(/tipo_pao|acrescimo_pao/);

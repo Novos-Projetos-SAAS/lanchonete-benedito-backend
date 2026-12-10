@@ -59,6 +59,9 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
     // Separar a descricao dos valores evita precos "soltos" quando a bobina
     // quebra uma linha longa (58 mm = 32 colunas).
     lines.push(`${item.quantidade}x ${itemLabel}`);
+    if (item.tipo_pao_nome_snapshot) {
+      lines.push(`  Pao: ${clean(item.tipo_pao_nome_snapshot)} (+${money(item.acrescimo_pao_snapshot)})`);
+    }
     for (const extra of item.adicionais ?? []) {
       const perUnit = Number(item.quantidade) > 1 ? ' por unidade' : '';
       lines.push(`  Adicional: ${extra.quantidade_por_unidade}x ${clean(extra.nome_snapshot)}${perUnit}`);

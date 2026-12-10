@@ -21,6 +21,14 @@ export function priceOrder(input, catalog, storeConfig) {
     if (!product || !product.ativo || !product.disponivel_hoje || product.deletado_em || !product.categoria_ativa || product.categoria_deletada_em || product.preco_base == null) {
       throw new AppError(`Produto ${requested.produto_id} indisponivel.`, 422, 'PRODUCT_UNAVAILABLE');
     }
+    const breads = (catalog.breads ?? []).filter((item) => sameId(item.produto_id, product.id) && item.ativo && item.vinculo_ativo && item.acrescimo != null);
+    const bread = breads.find((item) => sameId(item.id, requested.tipo_pao_id));
+    if (requested.tipo_pao_id != null && !bread) {
+      throw new AppError(`Pão indisponível para ${product.nome}.`, 422, 'BREAD_UNAVAILABLE');
+    }
+    if (breads.length > 0 && !bread) {
+      throw new AppError(`Escolha um pão para ${product.nome}.`, 422, 'BREAD_REQUIRED');
+    }
     const ids = requested.adicionais.map((item) => String(item.adicional_id));
     if (new Set(ids).size !== ids.length) throw new AppError('Adicional repetido no mesmo item.', 422, 'DUPLICATE_ADDITIONAL');
     const extras = requested.adicionais.map((requestedExtra) => {
@@ -38,7 +46,8 @@ export function priceOrder(input, catalog, storeConfig) {
       };
     });
     const baseCents = decimalToCents(product.preco_base, 'preco do produto');
-    const unitCents = addCents(baseCents, ...extras.map((extra) => extra.centsPerProduct));
+    const breadCents = bread ? decimalToCents(bread.acrescimo, 'acréscimo do pão') : 0;
+    const unitCents = addCents(baseCents, breadCents, ...extras.map((extra) => extra.centsPerProduct));
     const subtotalCents = multiplyCents(unitCents, requested.quantidade);
     return {
       produto_id: product.id,
@@ -47,6 +56,11 @@ export function priceOrder(input, catalog, storeConfig) {
       tipo_produto_snapshot: product.tipo,
       quantidade: requested.quantidade,
       preco_base_snapshot: centsToDecimal(baseCents),
+      ...(bread && {
+        tipo_pao_id: bread.id,
+        tipo_pao_nome_snapshot: bread.nome,
+        acrescimo_pao_snapshot: centsToDecimal(breadCents),
+      }),
       preco_unitario: centsToDecimal(unitCents),
       subtotal: centsToDecimal(subtotalCents),
       observacoes: normalizeText(requested.observacoes) || null,
