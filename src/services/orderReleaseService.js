@@ -19,17 +19,23 @@ export class OrderReleaseService {
       if (!count) return false;
     }
     const current = await this.orders.detail(order.id, trx);
+    const local = current.comanda_id != null;
+    if (local) {
+      const tab = await trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').where('c.id', current.comanda_id).first('m.numero as mesa_numero');
+      current.mesa_numero_lancamento = tab?.mesa_numero ?? null;
+    }
     const config = configuration ?? await trx('configuracoes_loja').first();
-    const recipients = await this.notifications.createNewOrderNotifications(trx, current);
+    // Os avisos convencionais apontam para /admin/pedidos; consumo local usa canal separado.
+    const recipients = local ? [] : await this.notifications.createNewOrderNotifications(trx, current);
     const event = { pedido_id: current.id, criado_em: current.criado_em };
-    await enqueueDomainEvent(trx, current.id, 'novo_pedido_recebido', `pedido:${current.id}:novo`, event);
+    await enqueueDomainEvent(trx, current.id, local ? 'atendimento_atualizado' : 'novo_pedido_recebido', `pedido:${current.id}:novo`, local ? { comanda_id: current.comanda_id } : event);
     for (const userId of recipients) await enqueueDomainEvent(trx, current.id, 'notificacao_recebida', `pedido:${current.id}:notificacao:${userId}`, { ...event, usuario_id: userId });
     const method = config.metodo_impressao ?? (config.imprimir_automaticamente ? 'AGENTE_LEGADO' : 'DESABILITADA');
     const eligibleChannel = current.canal_pedido === 'WEB' || (current.canal_pedido === 'PAINEL' && config.imprimir_pedidos_painel);
     const legacyReady = method !== 'AGENTE_LEGADO' || (env.PRINT_AGENT_TOKEN && config.nome_impressora);
     if (config.imprimir_automaticamente && eligibleChannel && method !== 'DESABILITADA' && legacyReady) {
       const [job] = await trx('impressoes').insert({ pedido_id: current.id, tipo: 'COMANDA', origem: 'AUTOMATICA', destino: method, status: 'PENDENTE', dedup_key: `pedido:${current.id}:comanda`, disponivel_em: trx.fn.now(), payload_snapshot: current }).onConflict().ignore().returning('id');
-      if (job) await enqueueDomainEvent(trx, current.id, 'impressao_disponivel', `pedido:${current.id}:impressao`, { pedido_id: current.id, job_id: job.id });
+      if (job && !local) await enqueueDomainEvent(trx, current.id, 'impressao_disponivel', `pedido:${current.id}:impressao`, { pedido_id: current.id, job_id: job.id });
     }
     return true;
   }

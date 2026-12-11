@@ -9,6 +9,7 @@ export const seedFiles = Object.freeze([
   '005_admin_inicial.js',
   '006_atendimento_permissoes.js',
   '007_comandas_pedidos_permissoes.js',
+  '008_comandas_producao_permissoes.js',
 ]);
 
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {
