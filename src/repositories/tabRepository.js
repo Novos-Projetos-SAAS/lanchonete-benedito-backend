@@ -72,6 +72,21 @@ export class TabRepository {
 
   addHistory(data, trx) { return trx('comandas_historico').insert(data); }
 
+  hasActiveOrders(id, trx) {
+    return trx('pedidos').where({ comanda_id: id }).whereNot('status', 'CANCELADO').first('id');
+  }
+
+  listOrders(id, filters) {
+    return this.paginate(this.database('pedidos').where({ comanda_id: id })
+      .select('id', 'comanda_id', 'status', 'status_pagamento', 'subtotal', 'total', 'versao', 'criado_em', 'observacoes'),
+    filters, [{ column: 'id', order: 'desc' }]);
+  }
+
+  async totalFromOrders(id, trx) {
+    const [row] = await trx('pedidos').where({ comanda_id: id }).whereNot('status', 'CANCELADO').sum('total as total');
+    return row.total ?? '0.00';
+  }
+
   history(id, filters) {
     return this.paginate(this.database('comandas_historico').where({ comanda_id: id }).select('*'), filters, [{ column: 'id', order: 'desc' }]);
   }

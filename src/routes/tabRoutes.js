@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { tabOrderController } from '../controllers/tabOrderController.js';
+import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema } from '../validators/tabSchemas.js';
 import { tabController } from '../controllers/tabController.js';
 import { asyncHandler } from '../controllers/helpers.js';
 import { requirePermission } from '../middlewares/auth.js';
@@ -20,3 +22,8 @@ tabRoutes.get('/comandas/:id', permission('comandas.listar'), params, asyncHandl
 tabRoutes.get('/comandas/:id/historico', permission('comandas.listar'), params, validate(tabHistorySchema, 'query'), asyncHandler(tabController.history));
 tabRoutes.post('/comandas/:id/transferir', permission('comandas.transferir'), params, validate(tabTransferSchema), asyncHandler(tabController.transfer));
 tabRoutes.post('/comandas/:id/cancelar', permission('comandas.cancelar'), params, validate(tabCancelSchema), asyncHandler(tabController.cancel));
+
+tabRoutes.get('/comandas/:id/pedidos', permission('comandas.listar'), params, validate(tabHistorySchema, 'query'), asyncHandler(tabOrderController.list));
+tabRoutes.get('/comandas/:id/pedidos/:pedidoId', permission('comandas.listar'), validate(tabOrderParamsSchema, 'params'), asyncHandler(tabOrderController.detail));
+tabRoutes.post('/comandas/:id/pedidos', permission('comandas.lancar'), params, validate(tabOrderSchema), asyncHandler(tabOrderController.create));
+tabRoutes.post('/comandas/:id/pedidos/:pedidoId/cancelar', permission('comandas.cancelar_pedido'), validate(tabOrderParamsSchema, 'params'), validate(tabOrderCancelSchema), asyncHandler(tabOrderController.cancel));

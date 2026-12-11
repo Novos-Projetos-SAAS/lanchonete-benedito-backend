@@ -213,7 +213,7 @@ export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const missing = expected.filter((table) => !actualSet.has(table));
     const unknown = actual.filter((table) => !expectedSet.has(table));
     // As cinco seeds já eram válidas antes da correção do gatilho de impressão.
-    const stageMismatch = (seeds.applied > 0 && migrations.applied < 10) || (seeds.applied >= 6 && migrations.applied < 12);
+    const stageMismatch = (seeds.applied > 0 && migrations.applied < 10) || (seeds.applied >= 6 && migrations.applied < 12) || (seeds.applied >= 7 && migrations.applied < 13);
     if (missing.length || unknown.length || stageMismatch) {
         return { state: 'TEST_INSEGURO', missing, unknown, stage_mismatch: stageMismatch };
     }

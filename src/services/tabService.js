@@ -113,8 +113,7 @@ export class TabService {
       const row = await this.repository.tab(id, trx, true);
       assertMutableTab(row, input.versao);
       assertEmptyTab(row);
-      // Nesta etapa ainda nao existem pedidos vinculados. Ao integrar pedidos,
-      // exigir ausencia de consumo ativo, impressoes pendentes e recebimentos.
+      if (await this.repository.hasActiveOrders(id, trx)) throw new AppError('Comanda possui pedidos ativos.', 409, 'TAB_HAS_ORDERS');
       const updated = await this.repository.updateTab(row, {
         status: 'CANCELADA', motivo_cancelamento: input.motivo,
         fechado_por_usuario_id: context.user.id, fechado_em: trx.fn.now(),

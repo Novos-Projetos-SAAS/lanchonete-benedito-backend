@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idParamsSchema, paginationSchema } from './schemas.js';
+import { idParamsSchema, orderItemSchema, paginationSchema } from './schemas.js';
 import { normalizeText } from '../utils/sanitize.js';
 
 const id = idParamsSchema.shape.id;
@@ -18,3 +18,12 @@ export const tabOpenSchema = z.object({
 }).strict().refine((value) => value.mesa_id != null || Boolean(value.cliente_nome), 'Informe a mesa ou o nome do cliente.');
 export const tabTransferSchema = z.object({ mesa_id: id.nullable(), versao: version }).strict();
 export const tabCancelSchema = z.object({ motivo: text(500), versao: version }).strict();
+
+export const tabOrderSchema = z.object({
+  chave: z.uuidv4(),
+  versao: version,
+  observacoes: text(500).nullable().optional(),
+  itens: z.array(orderItemSchema).min(1).max(30),
+}).strict();
+export const tabOrderParamsSchema = z.object({ id, pedidoId: id }).strict();
+export const tabOrderCancelSchema = z.object({ versao: version, versao_pedido: version, motivo: text(500) }).strict();

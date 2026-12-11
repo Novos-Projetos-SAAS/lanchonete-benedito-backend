@@ -41,7 +41,7 @@ const addressSchema = z.object({
     if (!value.numero && !value.sem_numero) ctx.addIssue({ code: 'custom', path: ['numero'], message: 'Informe numero ou marque sem_numero.' });
 });
 
-const orderItemSchema = z.object({
+export const orderItemSchema = z.object({
     produto_id: id,
     tipo_pao_id: id.optional().nullable(),
     quantidade: z.coerce.number().int().min(1).max(50),

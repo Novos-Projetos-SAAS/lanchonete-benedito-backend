@@ -11,6 +11,7 @@ function fixture(row = tab) {
     table: vi.fn().mockResolvedValue({ id: '3', ativo: true }),
     activeOnTable: vi.fn().mockResolvedValue(undefined),
     updateTab: vi.fn().mockResolvedValue({ id: '1' }),
+    hasActiveOrders: vi.fn().mockResolvedValue(false),
     detail: vi.fn().mockResolvedValue(tab),
     addHistory: vi.fn().mockResolvedValue(undefined),
   };

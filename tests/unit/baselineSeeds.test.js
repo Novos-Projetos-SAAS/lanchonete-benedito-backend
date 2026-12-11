@@ -13,6 +13,7 @@ describe('seeds da base Castro Pires', () => {
       '004_catalogo_relatorios.js',
       '005_admin_inicial.js',
       '006_atendimento_permissoes.js',
+      '007_comandas_pedidos_permissoes.js',
     ]);
   });
 

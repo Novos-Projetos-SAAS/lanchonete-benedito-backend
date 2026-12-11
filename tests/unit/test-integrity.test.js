@@ -74,7 +74,9 @@ describe('integridade offline de TEST', () => {
     [11, 6, 'TEST_INSEGURO'],
     [12, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
     [12, 6, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [13, 6, 'TEST_COMPLETO'],
+    [12, 7, 'TEST_INSEGURO'],
+    [13, 6, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [13, 7, 'TEST_COMPLETO'],
   ])('classifica schema com %i migrations e %i seeds como %s', (migrationCount, seedCount, state) => {
     const migrations = inspectMigrationHistory(migrationRows(migrationCount), migrationNames, { lock: migrationCount ? lock : null });
     const seeds = inspectSeedHistory(seedRows(seedCount), descriptors);
