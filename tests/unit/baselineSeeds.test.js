@@ -12,6 +12,7 @@ describe('seeds da base Castro Pires', () => {
       '003_configuracoes_loja.js',
       '004_catalogo_relatorios.js',
       '005_admin_inicial.js',
+      '006_imagens_cardapio_castro_pires.js',
     ]);
   });
 
