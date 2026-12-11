@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { tabPaymentController } from '../controllers/tabPaymentController.js';
+import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema } from '../validators/tabSchemas.js';
 import { tabOrderController } from '../controllers/tabOrderController.js';
 import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema, tabKitchenSchema, tabProductionSchema } from '../validators/tabSchemas.js';
 import { tabController } from '../controllers/tabController.js';
@@ -29,3 +31,9 @@ tabRoutes.get('/comandas/:id/pedidos', permission('comandas.listar'), params, va
 tabRoutes.get('/comandas/:id/pedidos/:pedidoId', permission('comandas.listar'), validate(tabOrderParamsSchema, 'params'), asyncHandler(tabOrderController.detail));
 tabRoutes.post('/comandas/:id/pedidos', permission('comandas.lancar'), params, validate(tabOrderSchema), asyncHandler(tabOrderController.create));
 tabRoutes.post('/comandas/:id/pedidos/:pedidoId/cancelar', permission('comandas.cancelar_pedido'), validate(tabOrderParamsSchema, 'params'), validate(tabOrderCancelSchema), asyncHandler(tabOrderController.cancel));
+
+tabRoutes.get('/comandas-metodos-pagamento', permission('comandas.fechar'), asyncHandler(tabPaymentController.methods));
+tabRoutes.get('/comandas/:id/extrato', permission('comandas.listar'), params, asyncHandler(tabPaymentController.statement));
+tabRoutes.post('/comandas/:id/solicitar-pagamento', permission('comandas.fechar'), params, validate(tabRequestBillSchema), asyncHandler(tabPaymentController.request));
+tabRoutes.post('/comandas/:id/reabrir', permission('comandas.fechar'), params, validate(tabReopenSchema), asyncHandler(tabPaymentController.reopen));
+tabRoutes.post('/comandas/:id/fechar', permission('comandas.fechar'), params, validate(tabCloseSchema), asyncHandler(tabPaymentController.close));

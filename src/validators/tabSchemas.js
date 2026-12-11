@@ -29,3 +29,11 @@ export const tabOrderParamsSchema = z.object({ id, pedidoId: id }).strict();
 export const tabOrderCancelSchema = z.object({ versao: version, versao_pedido: version, motivo: text(500), cozinha_ciente: z.boolean().optional() }).strict();
 export const tabKitchenSchema = page.extend({ status: z.enum(['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA']).optional() }).strict();
 export const tabProductionSchema = z.object({ versao: version, versao_pedido: version, status: z.enum(['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE']) }).strict();
+
+const paymentAmount = z.string().regex(/^(0|[1-9]\d{0,9})(\.\d{1,2})?$/);
+export const tabRequestBillSchema = z.object({ versao: version }).strict();
+export const tabReopenSchema = z.object({ versao: version, motivo: text(500) }).strict();
+export const tabCloseSchema = z.object({
+  chave: z.uuidv4(), versao: version,
+  pagamentos: z.array(z.object({ metodo_pagamento_id: id, valor: paymentAmount, valor_entregue: paymentAmount.optional() }).strict()).min(1).max(20),
+}).strict();
