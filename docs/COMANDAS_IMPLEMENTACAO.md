@@ -29,3 +29,14 @@ A migration 012 é apenas infraestrutura: nenhuma rota pública/administrativa, 
 - `npm run test:integration` com opt-in e DATABASE_TEST_URL distinto de DATABASE_URL, conforme AGENTS.md.
 - Validar rejeição de duas comandas ativas, cancelamento inválido, comanda sem mesa, liberação após cancelamento e rollback protegido.
 - Nenhuma aprovação de integração, build ou deploy é presumida.
+
+## Etapa 2 — API administrativa de atendimento
+
+- Seed 006 acrescenta seis permissoes sem conceder acesso automatico aos colaboradores. Admin conserva o acesso inerente.
+- GET/POST /api/v1/admin/mesas; PATCH /api/v1/admin/mesas/:id.
+- GET/POST /api/v1/admin/comandas; GET /api/v1/admin/comandas/:id e /historico; POST /:id/transferir e /:id/cancelar.
+- Abertura: JSON com mesa_id opcional, cliente_nome opcional (obrigatorio se sem mesa), chave UUID v4 obrigatoria. Retentativa usa a mesma chave; o resultado e consultado novamente pelo ID. Chave segregada de pedidos, com janela de 24 horas conforme politica de limpeza.
+- Transferencia: { mesa_id: string | null, versao: number }. Cancelamento: { motivo: string, versao: number }. Cancelamento somente de comanda aberta sem consumo nesta fase.
+- Listagens paginadas com filtro de situacao/status. Sem exclusao fisica. Escritas auditadas na mesma transacao. A desativacao e troca do numero de mesa ocupada sao bloqueadas.
+- Abertura presencial administrativa segue a regra atual de pedidos PAINEL, independente do horario de delivery. Caixa, pedidos, fechamento, pagamentos e Socket.IO ainda nao integrados. Nao disponibilizar em producao sem homologacao.
+- Ao integrar pedidos, revisar cancelamento/transferencia e ordem de locks, incluindo pedidos e registros financeiros; manter o cancelamento de comanda com consumo bloqueado ate existir fluxo seguro.

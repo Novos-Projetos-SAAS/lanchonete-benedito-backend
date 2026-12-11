@@ -1,0 +1,78 @@
+import { getDb } from '../database/connection.js';
+
+export const ACTIVE_TAB_STATUSES = Object.freeze(['ABERTA', 'AGUARDANDO_PAGAMENTO']);
+
+export class TabRepository {
+  constructor(db) { this.db = db; }
+  get database() { return this.db ?? getDb(); }
+
+  table(id, trx = this.database, lock = false) {
+    const query = trx('mesas').where({ id });
+    return (lock ? query.forUpdate() : query).first();
+  }
+
+  activeOnTable(id, trx = this.database) {
+    return trx('comandas').where({ mesa_id: id }).whereIn('status', ACTIVE_TAB_STATUSES).first('id', 'status');
+  }
+
+  async insertTable(data, trx) {
+    const [row] = await trx('mesas').insert(data).returning('*');
+    return row;
+  }
+
+  async updateTable(id, data, trx) {
+    const [row] = await trx('mesas').where({ id }).update({ ...data, atualizado_em: trx.fn.now() }).returning('*');
+    return row;
+  }
+
+  async paginate(query, { page, limit }, order) {
+    const [{ total }] = await query.clone().clearSelect().clearOrder().count('* as total');
+    const items = await query.orderBy(order).limit(limit).offset((page - 1) * limit);
+    return { items, total: Number(total) };
+  }
+
+  listTables(filters) {
+    const db = this.database;
+    const active = db('comandas').whereIn('status', ACTIVE_TAB_STATUSES).select('id', 'mesa_id', 'status').as('c');
+    const query = db('mesas as m').leftJoin(active, 'm.id', 'c.mesa_id').select('m.*', 'c.id as comanda_id',
+      db.raw("CASE WHEN NOT m.ativo THEN 'INATIVA' WHEN c.status = 'AGUARDANDO_PAGAMENTO' THEN 'FECHANDO' WHEN c.id IS NOT NULL THEN 'OCUPADA' ELSE 'LIVRE' END AS situacao"));
+    if (filters.situacao === 'INATIVA') query.where('m.ativo', false);
+    if (filters.situacao === 'LIVRE') query.where('m.ativo', true).whereNull('c.id');
+    if (filters.situacao === 'OCUPADA') query.where('m.ativo', true).where('c.status', 'ABERTA');
+    if (filters.situacao === 'FECHANDO') query.where('m.ativo', true).where('c.status', 'AGUARDANDO_PAGAMENTO');
+    return this.paginate(query, filters, [{ column: 'm.numero', order: 'asc' }, { column: 'm.id', order: 'asc' }]);
+  }
+
+  tab(id, trx = this.database, lock = false) {
+    const query = trx('comandas').where({ id });
+    return (lock ? query.forUpdate() : query).first();
+  }
+
+  detail(id, trx = this.database) {
+    return trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').where('c.id', id).first('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome');
+  }
+
+  listTabs(filters) {
+    const query = this.database('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').select('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome');
+    if (filters.status) query.where('c.status', filters.status);
+    if (filters.mesa_id) query.where('c.mesa_id', filters.mesa_id);
+    return this.paginate(query, filters, [{ column: 'c.aberto_em', order: 'desc' }, { column: 'c.id', order: 'desc' }]);
+  }
+
+  async insertTab(data, trx) {
+    const [row] = await trx('comandas').insert(data).returning('*');
+    return row;
+  }
+
+  async updateTab(current, patch, trx) {
+    const [row] = await trx('comandas').where({ id: current.id, versao: current.versao })
+      .update({ ...patch, versao: current.versao + 1, atualizado_em: trx.fn.now() }).returning('*');
+    return row;
+  }
+
+  addHistory(data, trx) { return trx('comandas_historico').insert(data); }
+
+  history(id, filters) {
+    return this.paginate(this.database('comandas_historico').where({ comanda_id: id }).select('*'), filters, [{ column: 'id', order: 'desc' }]);
+  }
+}

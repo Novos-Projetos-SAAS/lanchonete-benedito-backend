@@ -1,0 +1,20 @@
+import { z } from 'zod';
+import { idParamsSchema, paginationSchema } from './schemas.js';
+import { normalizeText } from '../utils/sanitize.js';
+
+const id = idParamsSchema.shape.id;
+const text = (max) => z.string().transform(normalizeText).pipe(z.string().min(1).max(max));
+const version = z.number().int().min(1).max(2147483647);
+const page = paginationSchema.extend({ page: z.coerce.number().int().min(1).max(100000).default(1) });
+export const tableCreateSchema = z.object({ numero: text(30), nome: text(100).nullable().optional(), ativo: z.boolean().optional() }).strict();
+export const tableUpdateSchema = tableCreateSchema.partial().refine((value) => Object.keys(value).length > 0, 'Informe ao menos um campo.');
+export const tableListSchema = page.extend({ situacao: z.enum(['LIVRE', 'OCUPADA', 'FECHANDO', 'INATIVA']).optional() }).strict();
+export const tabListSchema = page.extend({ status: z.enum(['ABERTA', 'AGUARDANDO_PAGAMENTO', 'PAGA', 'CANCELADA']).optional(), mesa_id: id.optional() }).strict();
+export const tabHistorySchema = page.strict();
+export const tabOpenSchema = z.object({
+  mesa_id: id.nullable().optional(),
+  cliente_nome: text(120).nullable().optional(),
+  chave: z.uuidv4(),
+}).strict().refine((value) => value.mesa_id != null || Boolean(value.cliente_nome), 'Informe a mesa ou o nome do cliente.');
+export const tabTransferSchema = z.object({ mesa_id: id.nullable(), versao: version }).strict();
+export const tabCancelSchema = z.object({ motivo: text(500), versao: version }).strict();

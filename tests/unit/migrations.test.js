@@ -41,7 +41,7 @@ describe('migrations PostgreSQL', () => {
     }
   });
 
-  it('mantém as cinco seeds estruturais versionadas', () => {
-    expect(seedFiles).toHaveLength(5);
+  it('mantém as seis seeds estruturais versionadas', () => {
+    expect(seedFiles).toHaveLength(6);
   });
 });
