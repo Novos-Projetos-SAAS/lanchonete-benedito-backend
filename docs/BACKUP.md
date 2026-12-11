@@ -1,11 +1,12 @@
 # Backup PostgreSQL da Castro Pires
 
-O workflow [Database Automático Backup](../.github/workflows/backup.yml) roda sob demanda no GitHub Actions. Pode executar com o backend desligado.
+O workflow [Database Automático Backup](../.github/workflows/backup.yml) tem execução diária agendada para 06h17 UTC (03h17 em São Paulo, UTC−3) e aceita acionamento manual no GitHub Actions. Pode executar com o backend desligado.
 
 ## Acionamento
 
 - Para executar, selecione Database Automático Backup em Actions e clique em Run workflow na branch `main`.
-- O job exige o repositório Castro Pires e a variável `BENEDITO_BACKUP_ENABLED=true`.
+- Nos dois modos, o job exige o repositório `Novos-Projetos-SAAS/lanchonete-benedito-backend`, a branch `main` e a variável `BENEDITO_BACKUP_ENABLED=true`. Com a variável ausente ou desativada, o job é ignorado.
+- O GitHub usa a branch padrão para o agendamento. Mantenha `main` como padrão e confira a execução diária em Actions. O início pode atrasar.
 - O limite do job é de 45 minutos. Execuções concorrentes aguardam o backup ativo.
 
 ## 1. Cloudflare R2
@@ -23,7 +24,7 @@ Use bucket privado e token exclusivos para backup.
 Crie um check exclusivo em https://healthchecks.io/:
 
 - Nome sugerido `Castro Pires - Backup PostgreSQL`.
-- Configure o período do check de acordo com a rotina de operação manual.
+- Configure o check diário para 06h17 UTC, com margem para a fila do GitHub Actions e os 45 minutos do job. Uma margem inicial de 90 minutos permite detectar a ausência do ping diário.
 - Configure uma integração de alertas e teste o recebimento.
 
 Copie a URL de ping do check, sem o sufixo /fail. Ela é secreta.
