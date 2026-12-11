@@ -17,9 +17,13 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
   8: ['infinitepay_credenciais', 'infinitepay_configuracoes', 'infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes'],
   9: ['infinitepay_inbox', 'eventos_outbox'],
   10: ['catalogo_relatorios'],
+  12: ['mesas', 'comandas', 'comandas_historico'],
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  ...['numero', 'ativo'].map((column) => ({ migration: 12, table: 'mesas', column })),
+  ...['mesa_id', 'status', 'versao', 'total', 'aberto_por_usuario_id', 'fechado_por_usuario_id', 'aberto_em', 'fechado_em', 'motivo_cancelamento'].map((column) => ({ migration: 12, table: 'comandas', column })),
+  ...['comanda_id', 'usuario_id', 'acao', 'dados'].map((column) => ({ migration: 12, table: 'comandas_historico', column })),
   ...['tipo_pao_id', 'tipo_pao_nome_snapshot', 'acrescimo_pao_snapshot'].map((column) => ({ migration: 4, table: 'itens_pedido', column })),
   { migration: 2, table: 'configuracoes_loja', column: 'modo_operacao' },
   ...['codigo', 'filtros_config', 'colunas_config', 'limite_linhas', 'ativo'].map((column) => ({ migration: 10, table: 'catalogo_relatorios', column })),
@@ -39,6 +43,7 @@ const SCHEMA_COLUMNS = Object.freeze([
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
+  { migration: 12, name: 'comandas_mesa_ativa_unique' },
   { migration: 10, name: 'catalogo_relatorios_codigo_unique' },
   { migration: 6, name: 'impressoes_destino_fila_idx' },
   { migration: 6, name: 'impressoes_dedup_key_unique' },
