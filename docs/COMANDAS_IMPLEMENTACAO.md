@@ -54,3 +54,15 @@ Novas permissoes da seed 007: comandas.lancar e comandas.cancelar_pedido. Contra
 Preco compartilhado com delivery/retirada, sem recalcular pedidos anteriores. Total refeito pela soma dos pedidos nao cancelados, dentro de transacao com lock da comanda. Cancelamento de comanda exige ausencia de pedidos ativos, inclusive de valor zero. Pedidos locais ficam isolados das rotas genericas de pedidos e dos relatorios legados nesta fase. Sem impressao, notificacao de cozinha ou pagamento; cancelamento apenas PENDENTE sem impressao. Apos esta etapa, atualizar contratos de frontend, habilitar producao e impressao de forma coordenada, rever locks e integrar fechamento/relatorios. Nao liberar em producao.
 
 Testes novos: tabOrderService.test.js e tabOrdersSchema.integration.test.js. Execucao ainda pendente em ambiente autorizado; revisar tambem a compatibilidade da view em PostgreSQL 15+ e validar upgrade com registros legados antes de homologar.
+
+## Etapa 4 — producao, impressao e tempo real
+
+Migration 014 amplia somente os estados dos pedidos locais; seed 008 concede a nova permissao comandas.producao por atribuicao explicita. GET /api/v1/admin/cozinha/comandas (paginado, filtro status, itens e adicionais) exige comandas.listar. POST /api/v1/admin/comandas/:id/pedidos/:pedidoId/status exige comandas.producao e { versao, versao_pedido, status }. Transicoes sequenciais PENDENTE -> EM_PREPARO -> PRONTO_PARA_RETIRADA -> ENTREGUE (servido). Pagamento continua pendente.
+
+A criacao chama o servico de liberacao existente na mesma transacao. Impressao automatica conforme configuracao da loja e imprimir_pedidos_painel; dedup por pedido, snapshot da mesa no lancamento e identificacao de comanda. O papel nao e recibo financeiro. Sem reenvio automatico de impressao incerta. Reimpressao manual de consumo local permanece bloqueada nas rotas genericas; extrato consolidado e recibo ficam na etapa de fechamento.
+
+Cancelamento apenas antes de ENTREGUE; exige cozinha_ciente=true quando houve impressao ou preparo. Bloqueia enquanto existir impressao PENDENTE/EM_PROCESSAMENTO. A confirmacao e responsabilidade do operador (aviso fisico e interrupcao); nao envia ordem automatica de cancelamento a impressora. Registra auditoria. Lock comanda -> pedido -> impressao. A fila de cozinha exibe mesa atual; papel ja emitido conserva mesa original.
+
+Socket /admin: sala atendimento autorizada por mesas.listar/comandas.listar, revalidada com a sessao. Somente sinal sem dados pessoais; clientes refazem consultas autorizadas. Lancamento e mudanca de producao usam outbox persistente; alteracoes de mesa/comanda e cancelamento usam sinal pos-commit e polling de contingencia. Avisos push convencionais nao sao gerados para pedidos locais nesta etapa, pois apontariam para rotas antigas. Nao recuperar automaticamente pedidos criados antes desta etapa para evitar impressao indevida.
+
+Testes escritos, nao executados. Validar migrations, fila Android/legado real, permissao e reconexao socket, concorrencia da fila, cancelamento confirmado e regressao de InfinitePay antes de producao.

@@ -306,6 +306,9 @@ Object.assign(openapi.paths, {
     get: operation({ tag: 'Atendimento', summary: 'Detalha pedido da comanda; exige comandas.listar', params: [idParameter, attendanceOrderParameter] }),
   },
   '/admin/comandas/{id}/pedidos/{pedidoId}/cancelar': {
-    post: operation({ tag: 'Atendimento', summary: 'Cancela pedido pendente sem impressao; exige comandas.cancelar_pedido', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 } }, ['versao', 'versao_pedido', 'motivo']) }),
+    post: operation({ tag: 'Atendimento', summary: 'Cancela pedido nao entregue, com confirmacao da cozinha quando aplicavel; exige comandas.cancelar_pedido', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 }, cozinha_ciente: { type: 'boolean' } }, ['versao', 'versao_pedido', 'motivo']) }),
   },
 });
+
+openapi.paths['/admin/cozinha/comandas'] = { get: operation({ tag: 'Atendimento', summary: 'Fila presencial de producao; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA'] })] }) };
+openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/status'] = { post: operation({ tag: 'Atendimento', summary: 'Avanca uma etapa da producao; exige comandas.producao', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, status: { enum: ['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE'] } }, ['versao', 'versao_pedido', 'status']) }) };

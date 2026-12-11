@@ -8,8 +8,15 @@ function parseCookies(header = '') {
   return Object.fromEntries(header.split(';').map((part) => part.trim().split(/=(.*)/s)).filter(([key]) => key).map(([key, value]) => [decodeURIComponent(key), decodeURIComponent(value ?? '')]));
 }
 
-export function canUseAdminSocket(user) {
-  return Boolean(user && (user.nivel === 'admin' || user.permissoes?.includes('pedidos.listar')));
+const canReadOrders = (user) => Boolean(user && (user.nivel === 'admin' || user.permissoes?.includes('pedidos.listar')));
+export const canReadAttendance = (user) => Boolean(user && (user.nivel === 'admin' || user.permissoes?.includes('comandas.listar') || user.permissoes?.includes('mesas.listar')));
+export function canUseAdminSocket(user) { return canReadOrders(user) || canReadAttendance(user); }
+
+function synchronizeRooms(socket, user) {
+  if (canReadOrders(user)) { socket.join('pedidos'); socket.join(notificationRoom(user.id)); }
+  else { socket.leave('pedidos'); socket.leave(notificationRoom(user.id)); }
+  if (canReadAttendance(user)) socket.join('atendimento');
+  else socket.leave('atendimento');
 }
 
 export const notificationRoom = (userId) => `usuario:${userId}`;
@@ -34,9 +41,11 @@ export async function revalidateAdminSocket(socket) {
     const user = await authService.authenticate(socket.data.accessToken);
     if (!canUseAdminSocket(user)) throw new Error('Sem permissao');
     socket.data.user = user;
+    synchronizeRooms(socket, user);
     return true;
   } catch {
     socket.leave('pedidos');
+    socket.leave('atendimento');
     if (socket.data.user?.id != null) socket.leave(notificationRoom(socket.data.user.id));
     socket.disconnect(true);
     return false;
@@ -77,8 +86,7 @@ export function attachSocket(server) {
     }
   });
   admin.on('connection', (socket) => {
-    socket.join('pedidos');
-    socket.join(notificationRoom(socket.data.user.id));
+    synchronizeRooms(socket, socket.data.user);
     scheduleTokenExpiry(socket);
   });
 
@@ -86,6 +94,8 @@ export function attachSocket(server) {
 
   const publico = io.of('/publico');
   const handlers = {
+    // Apenas sinal de invalidacao, sem dados do cliente ou valores.
+    atendimento_atualizado: () => admin.to('atendimento').emit('atendimento_atualizado', {}),
     novo_pedido_recebido: (payload) => admin.to('pedidos').emit('novo_pedido_recebido', payload),
     pedido_atualizado: (payload) => admin.to('pedidos').emit('pedido_atualizado', payload),
     impressao_disponivel: (payload) => admin.to('pedidos').emit('impressao_disponivel', payload),
@@ -98,6 +108,7 @@ export function attachSocket(server) {
       for (const socket of admin.sockets.values()) {
         if ((userId != null && String(socket.data.user?.id) === String(userId)) || (sessionId && socket.data.user?.sessionId === sessionId)) {
           socket.leave('pedidos');
+          socket.leave('atendimento');
           socket.leave(notificationRoom(socket.data.user?.id));
           socket.disconnect(true);
         }
