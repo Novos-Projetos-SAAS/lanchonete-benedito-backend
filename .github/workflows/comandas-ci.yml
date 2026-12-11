@@ -71,8 +71,14 @@ jobs:
       - name: Confirmar identidade e TLS antes de migrar
         run: |
           RUN_DB_INTEGRATION=true node --input-type=module -e "import { assertSafeTestDatabase } from './src/database/testGuard.js'; await assertSafeTestDatabase(process.env.DATABASE_TEST_URL, process.env.DATABASE_URL)"
-      - name: Instalar schema de teste
-        run: NODE_ENV=test npm run db:deploy
+      - name: Instalar schema de teste e catalogo inativo para a seed de imagens
+        env:
+          CATALOG_IMAGE_BASE_URL: https://ci.example.invalid
+        run: |
+          NODE_ENV=test npm run db:migrate
+          NODE_ENV=test RUN_DB_INTEGRATION=true node scripts/prepareCiCatalog.mjs
+          NODE_ENV=test npm run db:seed
+
       - name: Testes de integracao
         run: RUN_DB_INTEGRATION=true npm run test:integration
       - name: Remover banco descartavel

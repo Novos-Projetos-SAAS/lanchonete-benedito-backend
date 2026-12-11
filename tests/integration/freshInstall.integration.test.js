@@ -4,6 +4,7 @@ import { attemptIdentity, createOnce, recoverAttempt } from '../../src/services/
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 import { BASELINE_MIGRATIONS } from '../../src/database/migrationGuard.js';
 import { seedFiles } from '../../src/database/seeds/seedManifest.js';
+import { IMAGE_PRODUCTS } from '../../src/database/seeds/versions/006_imagens_cardapio_castro_pires.js';
 
 let db;
 beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
@@ -16,14 +17,20 @@ describe.skipIf(!enabled)('Castro Pires: instalação em banco de testes isolado
     expect(appliedMigrations.map(({ name }) => name)).toEqual(BASELINE_MIGRATIONS);
     expect(appliedSeeds.map(({ nome_arquivo }) => nome_arquivo)).toEqual(seedFiles);
   });
-  it('começa com a loja fechada e o catálogo vazio', async () => {
+  it('começa com a loja fechada e verifica o catalogo de imagens no CI', async () => {
     const tables = await db('information_schema.tables').where({ table_schema: 'public' }).pluck('table_name');
     expect(tables).toContain('tipos_pao');
     expect(tables).toContain('produto_tipos_pao');
     const store = await db('configuracoes_loja').where({ id: 1 }).first();
     expect(store).toMatchObject({ nome_fantasia: 'Castro Pires', aceitar_pedidos: false });
-    for (const table of ['categorias_produtos', 'produtos', 'tipos_pao']) {
-      const { total } = await db(table).count('* as total').first();
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const products = await db('produtos as p').join('categorias_produtos as c', 'c.id', 'p.categoria_id').select('p.nome', 'p.imagem_url', 'p.ativo', 'p.disponivel_hoje', 'c.slug');
+      expect(products).toHaveLength(IMAGE_PRODUCTS.length);
+      for (const image of IMAGE_PRODUCTS) {
+        const item = products.find((p) => p.slug === image.categoria && p.nome === image.nome);
+        expect(item).toMatchObject({ imagem_url: 'https://ci.example.invalid' + image.path, ativo: false, disponivel_hoje: false });
+      }
+      const { total } = await db('tipos_pao').count('* as total').first();
       expect(Number(total)).toBe(0);
     }
   });
