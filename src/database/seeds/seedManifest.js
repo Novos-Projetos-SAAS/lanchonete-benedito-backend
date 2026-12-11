@@ -11,6 +11,7 @@ export const seedFiles = Object.freeze([
   '007_comandas_pedidos_permissoes.js',
   '008_comandas_producao_permissoes.js',
   '009_comandas_financeiro_permissoes.js',
+  '010_caixa_permissoes.js',
 ]);
 
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {

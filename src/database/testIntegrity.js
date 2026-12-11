@@ -19,9 +19,12 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
   10: ['catalogo_relatorios'],
   12: ['mesas', 'comandas', 'comandas_historico'],
   15: ['comandas_fechamentos', 'comandas_pagamentos'],
+  16: ['caixas', 'caixa_movimentos'],
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  ...['status', 'saldo_inicial', 'dinheiro_esperado', 'dinheiro_contado', 'diferenca'].map((column) => ({ migration: 16, table: 'caixas', column })),
+  ...['caixa_id', 'chave', 'tipo', 'origem', 'valor', 'metodo'].map((column) => ({ migration: 16, table: 'caixa_movimentos', column })),
   ...['chave', 'payload_hash', 'total', 'usuario_id', 'recebido_em'].map((column) => ({ migration: 15, table: 'comandas_fechamentos', column })),
   ...['comanda_id', 'metodo_pagamento_id', 'valor', 'valor_entregue', 'troco'].map((column) => ({ migration: 15, table: 'comandas_pagamentos', column })),
   { migration: 13, table: 'pedidos', column: 'comanda_id' },
@@ -47,6 +50,7 @@ const SCHEMA_COLUMNS = Object.freeze([
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
+  ...['caixas_um_aberto_idx', 'caixa_movimentos_caixa_idx', 'caixa_movimentos_data_idx'].map((name) => ({ migration: 16, name })),
   { migration: 15, name: 'comandas_fechamentos_recebido_idx' },
   { migration: 14, name: 'pedidos_cozinha_local_idx' },
   { migration: 13, name: 'pedidos_comanda_id_idx' },
@@ -218,7 +222,7 @@ export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const missing = expected.filter((table) => !actualSet.has(table));
     const unknown = actual.filter((table) => !expectedSet.has(table));
     // As cinco seeds já eram válidas antes da correção do gatilho de impressão.
-    const stageMismatch = (seeds.applied > 0 && migrations.applied < 10) || (seeds.applied >= 6 && migrations.applied < 12) || (seeds.applied >= 7 && migrations.applied < 13) || (seeds.applied >= 8 && migrations.applied < 14) || (seeds.applied >= 9 && migrations.applied < 15);
+    const stageMismatch = (seeds.applied > 0 && migrations.applied < 10) || (seeds.applied >= 6 && migrations.applied < 12) || (seeds.applied >= 7 && migrations.applied < 13) || (seeds.applied >= 8 && migrations.applied < 14) || (seeds.applied >= 9 && migrations.applied < 15) || (seeds.applied >= 10 && migrations.applied < 16);
     if (missing.length || unknown.length || stageMismatch) {
         return { state: 'TEST_INSEGURO', missing, unknown, stage_mismatch: stageMismatch };
     }
