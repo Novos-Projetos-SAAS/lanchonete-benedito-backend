@@ -1,0 +1,21 @@
+name: Exportar SQL de migrations para homologacao
+on:
+  push:
+    branches: ['qa/export-migrations-neon-test']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Compilar SQL com Knex sem conexao ou credenciais
+        run: node scripts/exportMigrationSql.mjs
