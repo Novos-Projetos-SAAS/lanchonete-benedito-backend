@@ -251,3 +251,43 @@ for (const path of ['/pedidos/recuperar', '/admin/pedidos/recuperar']) {
     params: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string' }, description: 'cp2.<milissegundos Unix>.<UUID v4>, válido por 24 horas. Aceita UUID v4 anterior.' }],
   }) };
 }
+
+openapi.tags.push({ name: 'Atendimento' });
+const attendanceQuery = (name, schema) => ({ in: 'query', name, required: false, schema });
+const attendancePagination = [
+  attendanceQuery('page', { type: 'integer', minimum: 1, maximum: 100000, default: 1 }),
+  attendanceQuery('limit', { type: 'integer', minimum: 1, maximum: 100, default: 10 }),
+];
+const attendanceTableProperties = {
+  numero: { type: 'string', minLength: 1, maxLength: 30 },
+  nome: { type: ['string', 'null'], maxLength: 100 },
+  ativo: { type: 'boolean' },
+};
+const nullableTableId = { anyOf: [ref('BigIntId'), { type: 'null' }] };
+const attendanceVersion = { type: 'integer', minimum: 1, maximum: 2147483647 };
+const attendanceBody = (properties, required = [], extra = {}) => jsonBody({ type: 'object', additionalProperties: false, properties, required, ...extra });
+Object.assign(openapi.paths, {
+  '/admin/mesas': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista mesas e ocupacao; exige mesas.listar', query: [...attendancePagination, attendanceQuery('situacao', { enum: ['LIVRE', 'OCUPADA', 'FECHANDO', 'INATIVA'] })] }),
+    post: operation({ tag: 'Atendimento', summary: 'Cadastra mesa; exige mesas.gerenciar', csrf: true, created: true, body: attendanceBody(attendanceTableProperties, ['numero']) }),
+  },
+  '/admin/mesas/{id}': {
+    patch: operation({ tag: 'Atendimento', summary: 'Edita ou desativa mesa; exige mesas.gerenciar', csrf: true, params: [idParameter], body: attendanceBody(attendanceTableProperties, [], { minProperties: 1 }) }),
+  },
+  '/admin/comandas': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista comandas; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTA', 'AGUARDANDO_PAGAMENTO', 'PAGA', 'CANCELADA'] }), attendanceQuery('mesa_id', ref('BigIntId'))] }),
+    post: operation({ tag: 'Atendimento', summary: 'Abre comanda com mesa ou nome do cliente; exige comandas.abrir e UUID v4 de idempotencia', csrf: true, created: true, body: attendanceBody({ mesa_id: nullableTableId, cliente_nome: { type: ['string', 'null'], maxLength: 120 }, chave: { type: 'string', format: 'uuid', description: 'UUID v4; reutilize a mesma chave em retentativas.' } }, ['chave']) }),
+  },
+  '/admin/comandas/{id}': {
+    get: operation({ tag: 'Atendimento', summary: 'Detalha comanda; exige comandas.listar', params: [idParameter] }),
+  },
+  '/admin/comandas/{id}/historico': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista historico; exige comandas.listar', params: [idParameter], query: attendancePagination }),
+  },
+  '/admin/comandas/{id}/transferir': {
+    post: operation({ tag: 'Atendimento', summary: 'Transfere comanda aberta; exige comandas.transferir', csrf: true, params: [idParameter], body: attendanceBody({ mesa_id: nullableTableId, versao: attendanceVersion }, ['mesa_id', 'versao']) }),
+  },
+  '/admin/comandas/{id}/cancelar': {
+    post: operation({ tag: 'Atendimento', summary: 'Cancela comanda aberta sem consumo; exige comandas.cancelar', csrf: true, params: [idParameter], body: attendanceBody({ motivo: { type: 'string', minLength: 1, maxLength: 500 }, versao: attendanceVersion }, ['motivo', 'versao']) }),
+  },
+});
