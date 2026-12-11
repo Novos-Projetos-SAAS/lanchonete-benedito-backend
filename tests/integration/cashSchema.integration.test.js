@@ -22,11 +22,16 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
         subtotal: '35.50', total: '35.50', criado_por_usuario_id: user.id,
       }).returning('id'))[0];
       const order = await createOrder();
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', ?, true)", [String(user.id)]);
       await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' });
       await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' });
       expect(await trx('caixa_movimentos').where({ pedido_id: order.id })).toHaveLength(1);
+      expect(await trx('caixa_movimentos').where({ pedido_id: order.id }).first()).toMatchObject({ usuario_id: user.id });
+      await trx.raw("SELECT set_config('benedito.caixa_motivo', ?, true)", ['Estorno QA']);
       await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'ESTORNADO' });
       expect(await trx('caixa_movimentos').where({ pedido_id: order.id })).toHaveLength(2);
+      expect(await trx('caixa_movimentos').where({ pedido_id: order.id, tipo: 'ESTORNO' }).first()).toMatchObject({ usuario_id: user.id, motivo: 'Estorno QA' });
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', '', true), set_config('benedito.caixa_motivo', '', true)");
       const manual = (executor, tipo, valor) => executor('caixa_movimentos').insert({
         caixa_id: shift.id, chave: 'manual:' + randomUUID(), tipo, origem: 'CAIXA', metodo: 'DINHEIRO', usuario_id: user.id, motivo: 'QA', valor,
       });

@@ -15,6 +15,9 @@ describe.skipIf(!enabled)('integridade do consumo local em banco isolado', () =>
       const data = { comanda_id: tab.id, canal_pedido: 'PAINEL', cliente_nome: 'QA', tipo_entrega: 'CONSUMO_LOCAL', subtotal: '12.00', total: '12.00', criado_por_usuario_id: user.id };
       const insert = (executor, patch = {}) => executor('pedidos').insert({ ...data, codigo_acompanhamento: randomUUID().replaceAll('-', ''), ...patch }).returning('*');
       const [order] = await insert(trx);
+      const [item] = await trx('itens_pedido').insert({ pedido_id: order.id, produto_nome_snapshot: 'QA', categoria_nome_snapshot: 'QA', tipo_produto_snapshot: 'LANCHE', quantidade: 1, preco_base_snapshot: '12.00', preco_unitario: '12.00', subtotal: '12.00' }).returning('id');
+      await expect(trx.transaction((sp) => sp('itens_pedido').where({ id: item.id }).update({ produto_nome_snapshot: 'Alterado' }))).rejects.toMatchObject({ code: '23514' });
+      await expect(trx.transaction((sp) => sp('itens_pedido').where({ id: item.id }).delete())).rejects.toMatchObject({ code: '23514' });
       expect(order.metodo_pagamento_id).toBeNull();
       expect(order.cliente_telefone).toBeNull();
       expect(await trx('vw_pedidos_vendas_elegiveis').where({ id: order.id }).first('id')).toBeUndefined();
