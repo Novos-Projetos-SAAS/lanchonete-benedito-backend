@@ -23,6 +23,7 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  { migration: 17, table: 'pedidos', column: 'comanda_lancamento_xid' },
   ...['status', 'saldo_inicial', 'dinheiro_esperado', 'dinheiro_contado', 'diferenca'].map((column) => ({ migration: 16, table: 'caixas', column })),
   ...['caixa_id', 'chave', 'tipo', 'origem', 'valor', 'metodo'].map((column) => ({ migration: 16, table: 'caixa_movimentos', column })),
   ...['chave', 'payload_hash', 'total', 'usuario_id', 'recebido_em'].map((column) => ({ migration: 15, table: 'comandas_fechamentos', column })),

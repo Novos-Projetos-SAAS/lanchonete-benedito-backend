@@ -1,12 +1,12 @@
-import { afterAll, describe, it, expect } from 'vitest';
+import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { attemptIdentity, createOnce, recoverAttempt } from '../../src/services/orderAttempt.js';
-import knex from 'knex';
+import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 import { BASELINE_MIGRATIONS } from '../../src/database/migrationGuard.js';
 import { seedFiles } from '../../src/database/seeds/seedManifest.js';
 
-const enabled = process.env.RUN_DB_INTEGRATION === 'true' && Boolean(process.env.DATABASE_TEST_URL) && process.env.DATABASE_TEST_URL !== process.env.DATABASE_URL && process.env.NODE_ENV !== 'production';
-const db = enabled ? knex({ client: 'pg', connection: process.env.DATABASE_TEST_URL, pool: { min: 0, max: 2 } }) : null;
+let db;
+beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('Castro Pires: instalação em banco de testes isolado', () => {

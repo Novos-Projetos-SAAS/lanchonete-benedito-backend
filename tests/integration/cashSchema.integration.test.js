@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import knex from 'knex';
+import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 
-const enabled = process.env.RUN_DB_INTEGRATION === 'true' && Boolean(process.env.DATABASE_TEST_URL) && process.env.DATABASE_TEST_URL !== process.env.DATABASE_URL && process.env.NODE_ENV !== 'production';
-const db = enabled ? knex({ client: 'pg', connection: process.env.DATABASE_TEST_URL, pool: { min: 0, max: 2 } }) : null;
+let db;
+beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {

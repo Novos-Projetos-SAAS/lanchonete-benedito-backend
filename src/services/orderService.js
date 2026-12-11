@@ -175,7 +175,9 @@ export class OrderService {
       assertOrderVersion(order, version);
       assertPaymentTransition(order.status, order.status_pagamento, status, reason);
       assertTraditionalPayment(order);
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', ?, true), set_config('benedito.caixa_motivo', ?, true)", [String(context.user.id), normalizeText(reason) || '']);
       updated = await this.orders.updateOrder(id, version, { status_pagamento: status }, trx);
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', '', true), set_config('benedito.caixa_motivo', '', true)");
       if (!updated) throw new AppError('Pedido foi alterado por outro usuario.', 409, 'ORDER_VERSION_CONFLICT');
       await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'PEDIDO.PAGAMENTO', descricao: `Pagamento ${order.status_pagamento} -> ${status}`, recursoTipo: 'pedido', recursoId: id, ...contextForAudit(context), payload: { anterior: order.status_pagamento, novo: status, motivo: reason } });
     });
