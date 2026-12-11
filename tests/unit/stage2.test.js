@@ -41,13 +41,17 @@ describe('entregas da etapa 2', () => {
 
   it('pedido manual aceita ENTREGA e RETIRADA sem confiar em totais', async () => {
     for (const tipo of ['ENTREGA', 'RETIRADA']) {
-      const orders = { database: { transaction: (callback) => callback({}) } };
+      const trx = () => ({
+        insert: () => ({ onConflict: () => ({ ignore: () => ({ returning: async () => [{ id: 1 }] }) }) }),
+        where: () => ({ update: vi.fn() }),
+      });
+      const orders = { database: { transaction: (callback) => callback(trx) } };
       const service = new OrderService({ orders, catalog: {}, store: {} });
       const order = { id: tipo === 'ENTREGA' ? 1 : 2, criado_em: new Date(), tipo_entrega: tipo, status: 'PENDENTE', subtotal: '10.00', taxa_entrega: tipo === 'ENTREGA' ? '5.00' : '0.00', total: tipo === 'ENTREGA' ? '15.00' : '10.00', itens: [] };
       service.persist = vi.fn().mockResolvedValue({ order, notifiedUserIds: [] });
       const input = { tipo_entrega: tipo };
-      await expect(service.createAdmin(input, { user: { id: 9 } })).resolves.toMatchObject({ pedido_id: order.id, taxa_entrega: order.taxa_entrega });
-      expect(service.persist).toHaveBeenCalledWith({}, input, 'PAINEL', 9, expect.anything());
+      await expect(service.createAdmin(input, { user: { id: 9 } }, 'pedido-manual-teste')).resolves.toMatchObject({ pedido_id: order.id, taxa_entrega: order.taxa_entrega });
+      expect(service.persist).toHaveBeenCalledWith(trx, input, 'PAINEL', 9, expect.anything());
     }
     expect(createOrderSchema.safeParse({ cliente: { nome: 'A', telefone: '18999999999' }, tipo_entrega: 'RETIRADA', endereco: null, metodo_pagamento_id: 1, itens: [{ produto_id: 1, quantidade: 1, adicionais: [] }], total: '0.01' }).success).toBe(false);
   });

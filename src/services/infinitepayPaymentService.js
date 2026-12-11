@@ -103,8 +103,20 @@ export class InfinitepayPaymentService {
     const attempt = await this.repo.attemptForOrder(order.id);
     if (!attempt) throw new AppError('Tentativa de pagamento indisponivel.', 503, 'INFINITEPAY_ATTEMPT_MISSING');
     const transaction = await this.repo.transactionForAttempt(attempt.id);
-    const usable = ['AGUARDANDO_PAGAMENTO'].includes(attempt.estado) && new Date(attempt.valid_until) > new Date() && order.status !== 'CANCELADO';
-    return { fluxo: 'INFINITEPAY', tentativa_id: attempt.id, order_nsu: attempt.order_nsu, estado: attempt.estado, checkout_url: usable ? providerUrl(attempt.checkout_url) : null, valid_until: attempt.valid_until, liberado_operacionalmente: Boolean(order.confirmacao_liberacao_id && order.liberado_operacionalmente_em && order.status !== 'CANCELADO'), comprovante: transaction ? { transaction_nsu: transaction.transaction_nsu, amount: transaction.amount, paid_amount: transaction.paid_amount, capture_method: transaction.capture_method, installments: transaction.installments, verificado_em: transaction.provider_verified_at, receipt_url: providerUrl(transaction.receipt_url, 'receipt') } : null };
+    const waiting = attempt.estado === 'AGUARDANDO_PAGAMENTO' && order.status !== 'CANCELADO' && !order.confirmacao_liberacao_id;
+    const verifying = waiting && await this.repo.hasPendingPaymentSignal(attempt.id);
+    const usable = waiting && !transaction && !verifying && new Date(attempt.valid_until) > new Date();
+    return {
+      fluxo: 'INFINITEPAY', tentativa_id: attempt.id, order_nsu: attempt.order_nsu, estado: attempt.estado,
+      verificacao_pendente: verifying, checkout_url: usable ? providerUrl(attempt.checkout_url) : null,
+      valid_until: attempt.valid_until,
+      liberado_operacionalmente: Boolean(order.confirmacao_liberacao_id && order.liberado_operacionalmente_em && order.status !== 'CANCELADO'),
+      comprovante: transaction ? {
+        transaction_nsu: transaction.transaction_nsu, amount: transaction.amount, paid_amount: transaction.paid_amount,
+        capture_method: transaction.capture_method, installments: transaction.installments,
+        verificado_em: transaction.provider_verified_at, receipt_url: providerUrl(transaction.receipt_url, 'receipt'),
+      } : null,
+    };
   }
 
   async forCode(code) {

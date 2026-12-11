@@ -26,7 +26,7 @@ const seedRows = (count) => descriptors.slice(0, count).map((descriptor, index) 
 const lock = { rows: '1', locked: '0' };
 
 describe('integridade offline de TEST', () => {
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('aceita %i migrations quando formam prefixo exato', (count) => {
+  it.each(Array.from({ length: migrationNames.length + 1 }, (_, index) => index))('aceita %i migrations quando formam prefixo exato', (count) => {
     const result = inspectMigrationHistory(migrationRows(count), migrationNames, { lock: count ? lock : null });
     expect(result.applied).toBe(count);
     expect(result.pending).toEqual(migrationNames.slice(count));
@@ -69,7 +69,8 @@ describe('integridade offline de TEST', () => {
     [9, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
     [10, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
     [10, 4, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [10, 5, 'TEST_COMPLETO'],
+    [10, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [11, 5, 'TEST_COMPLETO'],
   ])('classifica schema com %i migrations e %i seeds como %s', (migrationCount, seedCount, state) => {
     const migrations = inspectMigrationHistory(migrationRows(migrationCount), migrationNames, { lock: migrationCount ? lock : null });
     const seeds = inspectSeedHistory(seedRows(seedCount), descriptors);

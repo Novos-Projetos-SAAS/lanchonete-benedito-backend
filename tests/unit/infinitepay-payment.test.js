@@ -106,6 +106,7 @@ function fixture() {
     insertTransaction: vi.fn(async (value) => { transactions.push(value); return value; }),
     insertConfirmation: vi.fn(async (value) => { confirmations.push(value); return value; }),
     transactionForAttempt: vi.fn(async () => transactions.find((item) => item.classificacao === 'ELEGIVEL') ?? null),
+    hasPendingPaymentSignal: vi.fn(async () => false),
     configuration: vi.fn(async () => ({ ativo: false })),
   };
   const client = { createLink: vi.fn(async () => ({ url: 'https://buy.infinitepay.io/loja-teste/x' })), checkPayment: vi.fn(async () => paid) };
@@ -114,6 +115,17 @@ function fixture() {
 }
 
 describe('pagamento oficial e liberacao', () => {
+  it('oculta o checkout após aviso de pagamento ainda sem confirmação oficial', async () => {
+    const { InfinitepayPaymentService } = await import('../../src/services/infinitepayPaymentService.js');
+    const f = fixture();
+    const service = new InfinitepayPaymentService({ ...f, key: () => key });
+    await service.checkout(f.attempt.id);
+    f.repo.hasPendingPaymentSignal.mockResolvedValue(true);
+    expect(await service.view(f.order)).toMatchObject({
+      verificacao_pendente: true, checkout_url: null, liberado_operacionalmente: false,
+    });
+    expect(f.release).not.toHaveBeenCalled();
+  });
   it('resposta tardia do link nao regride pagamento ja confirmado', async () => {
     const { InfinitepayPaymentService } = await import('../../src/services/infinitepayPaymentService.js');
     const f = fixture();

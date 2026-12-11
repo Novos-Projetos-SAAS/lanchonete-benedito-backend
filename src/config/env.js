@@ -62,6 +62,13 @@ export const env = {
   allowedOrigins: parsed.data.ALLOWED_ORIGINS.split(',').map((item) => item.trim()).filter(Boolean),
 };
 
+function isExactOrigin(origin) {
+  if (!URL.canParse(origin) || origin.includes('*')) return false;
+  const url = new URL(origin);
+  const allowedProtocol = url.protocol === 'https:' || (env.NODE_ENV !== 'production' && url.protocol === 'http:');
+  return allowedProtocol && url.origin === origin;
+}
+
 export function validateRuntimeEnv() {
   const missing = [];
   if (env.INFINITEPAY_ENCRYPTION_KEY) {
@@ -73,8 +80,9 @@ export function validateRuntimeEnv() {
     if (!env.JWT_SECRET) missing.push('JWT_SECRET (minimo 32 caracteres)');
     if (!process.env.ALLOWED_ORIGINS || !env.allowedOrigins.length) missing.push('ALLOWED_ORIGINS');
   }
-  if (env.allowedOrigins.includes('*')) missing.push('ALLOWED_ORIGINS nao pode conter wildcard');
-  if (env.allowedOrigins.some((origin) => !/^https?:\/\/[^\s]+$/i.test(origin))) missing.push('ALLOWED_ORIGINS contem origem invalida');
+  if (env.allowedOrigins.some((origin) => !isExactOrigin(origin))) {
+    missing.push('ALLOWED_ORIGINS exige origens exatas sem caminho nem wildcard, com HTTPS em producao');
+  }
   if (env.PUSH_ENABLED && (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT || !env.PUSH_ENCRYPTION_KEY)) {
     missing.push('VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT/PUSH_ENCRYPTION_KEY quando PUSH_ENABLED=true');
   }

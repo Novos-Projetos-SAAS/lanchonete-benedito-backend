@@ -13,7 +13,12 @@ export const orderController = {
   async createPublic(req, res) { const data = await orderService.createPublic(req.body, req.get('idempotency-key'), { method: req.method, endpoint: req.originalUrl, requestId: req.id }); const pending = ['CRIANDO', 'CRIACAO_INCERTA', 'AGUARDANDO_CRIACAO'].includes(data.pagamento?.estado); return success(res, data, data.idempotent_replay ? 200 : pending ? 202 : 201); },
   async track(req, res) { return success(res, await orderService.track(req.params.codigo)); },
   async list(req, res) { const options = filters(req); const result = await orderService.list(options); return paginated(res, result, options.page, options.limit); },
-  async createAdmin(req, res) { return success(res, await orderService.createAdmin(req.body, requestAuditContext(req)), 201); },
+  async createAdmin(req, res) {
+    const result = await orderService.createAdmin(req.body, requestAuditContext(req), req.get('idempotency-key'));
+    return success(res, result, result.idempotent_replay ? 200 : 201);
+  },
+  async recoverPublic(req, res) { return success(res, await orderService.recover(req.get('idempotency-key'))); },
+  async recoverAdmin(req, res) { return success(res, await orderService.recover(req.get('idempotency-key'), req.user.id)); },
   async detail(req, res) { return success(res, await orderService.detail(req.params.id)); },
   async update(req, res) { return success(res, await orderService.update(req.params.id, req.body, requestAuditContext(req))); },
   async status(req, res) { return success(res, await orderService.changeStatus(req.params.id, req.body.status, req.body.motivo, req.body.versao, requestAuditContext(req))); },

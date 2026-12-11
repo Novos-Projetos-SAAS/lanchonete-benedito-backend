@@ -1,4 +1,4 @@
-import { DateTime } from 'luxon';
+import { attemptIdentity, createOnce, recoverAttempt } from './orderAttempt.js';
 import { CatalogRepository } from '../repositories/catalogRepository.js';
 import { OrderRepository } from '../repositories/orderRepository.js';
 import { StoreRepository } from '../repositories/storeRepository.js';
@@ -10,7 +10,7 @@ import { assertOperationalRelease, assertTraditionalPayment, deriveOnlinePolicy,
 import { storeService } from './storeService.js';
 import { priceOrder, normalizePhone } from './orderPricingService.js';
 import { AppError } from '../utils/AppError.js';
-import { stableHash, trackingCode } from '../utils/crypto.js';
+import { trackingCode } from '../utils/crypto.js';
 import { normalizeText } from '../utils/sanitize.js';
 import { ORDER_TRANSITIONS } from '../config/constants.js';
 import { domainEvents } from '../realtime/domainEvents.js';
@@ -40,10 +40,7 @@ export function assertPaymentTransition(orderStatus, currentStatus, nextStatus, 
   }
 }
 
-export function resolveIdempotency(record, payloadHash) {
-  if (record.payload_hash !== payloadHash) throw new AppError('A chave de idempotencia ja foi usada com outro corpo.', 409, 'IDEMPOTENCY_CONFLICT');
-  return record.estado === 'CONCLUIDO' ? { ...record.resultado_json, idempotent_replay: true } : null;
-}
+export { resolveIdempotency } from './orderAttempt.js';
 
 export function assertStoreAccepting(operational, channel) {
   if (channel === 'WEB' && !operational.aberta) throw new AppError(operational.mensagem, 409, 'STORE_CLOSED');
@@ -100,28 +97,28 @@ export class OrderService {
     return { order: await this.orders.detail(order.id, trx) };
   }
 
-  async createPublic(input, idempotencyKey, context) {
-    if (!idempotencyKey || !/^[A-Za-z0-9._:-]{16,200}$/.test(idempotencyKey)) throw new AppError('Idempotency-Key obrigatorio (16 a 200 caracteres seguros).', 400, 'IDEMPOTENCY_KEY_REQUIRED');
-    const payloadHash = stableHash(input);
-    const result = await this.orders.database.transaction(async (trx) => {
-      const [inserted] = await trx('idempotencia_requisicoes').insert({ chave: idempotencyKey, endpoint: '/api/v1/pedidos', payload_hash: payloadHash, estado: 'PROCESSANDO', expira_em: DateTime.utc().plus({ hours: 24 }).toJSDate() }).onConflict('chave').ignore().returning('*');
-      const record = inserted ?? await trx('idempotencia_requisicoes').where({ chave: idempotencyKey }).forUpdate().first();
-      const replay = resolveIdempotency(record, payloadHash);
-      if (!inserted && replay) return replay;
-      const persisted = await this.persist(trx, input, 'WEB', null, context);
-      const response = this.creationResponse(persisted.order);
-      await trx('idempotencia_requisicoes').where({ id: record.id }).update({ pedido_id: persisted.order.id, resultado_json: response, estado: 'CONCLUIDO' });
-      return response;
-    });
+  createPublic(input, idempotencyKey, context) {
+    return this.create(input, idempotencyKey, context, 'WEB');
+  }
+
+  createAdmin(input, context, idempotencyKey) {
+    return this.create(input, idempotencyKey, context, 'PAINEL');
+  }
+
+  recover(key, userId) {
+    return recoverAttempt(this.orders.database, key, userId);
+  }
+
+  async create(input, key, context, channel) {
+    const userId = channel === 'PAINEL' ? context.user.id : null;
+    const identity = attemptIdentity(key, userId);
+    const result = await this.orders.database.transaction((trx) => createOnce(trx, identity, input, async () => {
+      const { order } = await this.persist(trx, input, channel, userId, context);
+      return this.creationResponse(order);
+    }));
     const pagamento = result.fluxo_pagamento === 'INFINITEPAY' ? await this.payments.checkoutForOrder(result.pedido_id) : { fluxo: 'TRADICIONAL', liberado_operacionalmente: true };
     await domainOutboxService.flush();
     return { ...result, pagamento };
-  }
-
-  async createAdmin(input, context) {
-    const persisted = await this.orders.database.transaction((trx) => this.persist(trx, input, 'PAINEL', context.user.id, context));
-    await domainOutboxService.flush();
-    return { ...this.creationResponse(persisted.order), pagamento: { fluxo: 'TRADICIONAL', liberado_operacionalmente: true } };
   }
 
   creationResponse(order) {
@@ -190,7 +187,7 @@ export class OrderService {
       endereco: order.tipo_entrega === 'ENTREGA' ? { logradouro: order.endereco_logradouro, numero: order.endereco_numero, sem_numero: order.endereco_sem_numero, bairro: order.endereco_bairro, cidade: order.endereco_cidade, uf: order.endereco_uf, complemento: order.endereco_complemento, referencia: order.endereco_referencia } : null,
       metodo_pagamento_id: order.metodo_pagamento_id, precisa_troco: order.precisa_troco, troco_para: order.troco_para,
       observacoes: order.observacoes,
-      itens: order.itens.map((item) => ({ produto_id: item.produto_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
+      itens: order.itens.map((item) => ({ produto_id: item.produto_id, tipo_pao_id: item.tipo_pao_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
     };
   }
 
@@ -202,6 +199,13 @@ export class OrderService {
       assertOrderVersion(current, patch.versao);
       assertTraditionalPayment(current);
       if (current.status !== 'PENDENTE') throw new AppError('Itens so podem ser editados enquanto o pedido esta PENDENTE.', 409, 'ORDER_NOT_EDITABLE');
+      if (current.status_pagamento !== 'PENDENTE') throw new AppError('Pedido pago ou estornado nao pode ser recalculado.', 409, 'ORDER_NOT_EDITABLE');
+      // As filas Android, legada e QZ também bloqueiam primeiro o pedido e depois a comanda.
+      const receipt = await trx('impressoes').where({ pedido_id: id, tipo: 'COMANDA', origem: 'AUTOMATICA' })
+        .forUpdate().first('id', 'status', 'envio_iniciado_em', 'enviado_em');
+      if (receipt?.status === 'EM_PROCESSAMENTO' || (receipt?.status === 'PENDENTE' && (receipt.envio_iniciado_em || receipt.enviado_em))) {
+        throw new AppError('Comanda em processamento. Aguarde o resultado antes de editar.', 409, 'PRINT_IN_PROGRESS');
+      }
       const input = { ...this.reconstructInput(current), ...patch };
       delete input.versao;
       const catalog = await this.catalog.catalogForPricing([...new Set(input.itens.map((item) => item.produto_id))], input.metodo_pagamento_id, trx);
@@ -214,6 +218,10 @@ export class OrderService {
       await this.orders.replaceItems(id, priced.items, trx);
       await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'PEDIDO.EDITAR', descricao: 'Pedido pendente recalculado com catalogo atual', recursoTipo: 'pedido', recursoId: id, ...contextForAudit(context), payload: { total_anterior: current.total, total_novo: updated.total } });
       final = await this.orders.detail(id, trx);
+      if (receipt?.status === 'PENDENTE') {
+        await trx('impressoes').where({ id: receipt.id, status: 'PENDENTE' })
+          .update({ payload_snapshot: final, atualizado_em: trx.fn.now() });
+      }
     });
     domainEvents.emit('pedido_atualizado', { event_id: `pedido:${id}:edicao:${final.versao}`, pedido_id: id, atualizado_em: final.atualizado_em });
     return final;

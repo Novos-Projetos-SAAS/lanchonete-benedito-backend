@@ -56,6 +56,7 @@ adminRoutes.post('/uploads/logo', requirePermission('loja.configurar'), uploadLi
 
 adminRoutes.get('/pedidos', requirePermission('pedidos.listar'), validate(orderListQuerySchema, 'query'), asyncHandler(orderController.list));
 adminRoutes.post('/pedidos', requirePermission('pedidos.criar'), validate(createOrderSchema), asyncHandler(orderController.createAdmin));
+adminRoutes.post('/pedidos/recuperar', paymentResponseHeaders, requirePermission('pedidos.criar'), asyncHandler(orderController.recoverAdmin));
 adminRoutes.get('/pedidos/:id', requirePermission('pedidos.listar'), validate(idParamsSchema, 'params'), asyncHandler(orderController.detail));
 adminRoutes.patch('/pedidos/:id', requirePermission('pedidos.editar'), validate(idParamsSchema, 'params'), validate(updateOrderSchema), asyncHandler(orderController.update));
 adminRoutes.patch('/pedidos/:id/status', requirePermission('pedidos.status'), validate(idParamsSchema, 'params'), validate(orderStatusSchema), asyncHandler(orderController.status));

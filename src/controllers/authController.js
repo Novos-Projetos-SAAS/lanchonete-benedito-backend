@@ -2,7 +2,7 @@ import { env } from '../config/env.js';
 import { authService } from '../services/authService.js';
 import { auditService } from '../services/auditService.js';
 import { AppError } from '../utils/AppError.js';
-import { randomToken, signValue } from '../utils/crypto.js';
+import { randomToken, signValue, verifySignedValue } from '../utils/crypto.js';
 import { success } from './helpers.js';
 
 export const sessionCookieOptions = ({
@@ -33,6 +33,10 @@ function clearSessionCookies(res) {
 export const authController = {
   csrf(req, res) {
     if (!env.JWT_SECRET) throw new AppError('Autenticacao ainda nao configurada.', 503, 'AUTH_NOT_CONFIGURED');
+    const existing = req.cookies?.ls_csrf;
+    if (typeof existing === 'string' && verifySignedValue(existing, env.JWT_SECRET)) {
+      return success(res, { csrf_token: existing });
+    }
     const token = signValue(randomToken(24), env.JWT_SECRET);
     res.cookie('ls_csrf', token, { httpOnly: false, secure: env.NODE_ENV === 'production', sameSite: env.COOKIE_SAMESITE, domain: env.COOKIE_DOMAIN || undefined, path: '/', maxAge: 2 * 60 * 60 * 1000 });
     return success(res, { csrf_token: token });

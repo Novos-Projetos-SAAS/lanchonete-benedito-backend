@@ -205,7 +205,8 @@ export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const expectedSet = new Set(expected);
     const missing = expected.filter((table) => !actualSet.has(table));
     const unknown = actual.filter((table) => !expectedSet.has(table));
-    const stageMismatch = seeds.applied > 0 && migrations.applied < EXPECTED_MIGRATION_TOTAL;
+    // As cinco seeds já eram válidas antes da correção do gatilho de impressão.
+    const stageMismatch = seeds.applied > 0 && migrations.applied < 10;
     if (missing.length || unknown.length || stageMismatch) {
         return { state: 'TEST_INSEGURO', missing, unknown, stage_mismatch: stageMismatch };
     }

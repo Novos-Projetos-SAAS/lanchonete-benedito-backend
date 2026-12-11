@@ -28,6 +28,11 @@ describe('politica InfinitePay', () => {
     expect(deriveOnlinePolicy(config, 'WEB', 'DINHEIRO')).toBeNull();
     expect(() => validateModalityFlags({ ...config, credito_habilitado: false })).toThrow();
   });
+  it('recusa aliases de fatura contraditorios mesmo com slug correto', async () => {
+    const { validatePaymentCheck } = await policy();
+    expect(() => validatePaymentCheck({ ...result, slug: 'ok', invoice_slug: 'outra' }, attempt, { slug: 'ok' }))
+      .toThrow(expect.objectContaining({ code: 'INFINITEPAY_IDENTITY_MISMATCH' }));
+  });
   it('confere fonte oficial sem confundir valor pago com original', async () => {
     const { validatePaymentCheck } = await policy();
     expect(validatePaymentCheck(result, attempt, { transaction_nsu: 'tx', slug: 's' })).toMatchObject({ elegivel: true, paid_amount: 1510 });

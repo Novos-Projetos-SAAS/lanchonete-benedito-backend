@@ -80,7 +80,10 @@ export class PrintingService {
     return { contentType: 'text/plain; charset=utf-8', content: formatTextReceipt(order) };
   }
 
-  async request(orderId, context) {
+  async request(orderId, context, idempotencyKey) {
+    if (idempotencyKey !== undefined && !/^[A-Za-z0-9._:-]{16,200}$/.test(idempotencyKey)) {
+      throw new AppError('Idempotency-Key invalida (16 a 200 caracteres seguros).', 400, 'INVALID_IDEMPOTENCY_KEY');
+    }
     const db = this.dbProvider();
     return db.transaction(async (trx) => {
       const order = await this.orders.detail(orderId, trx, true);
@@ -88,9 +91,20 @@ export class PrintingService {
       assertOperationalRelease(order);
       const config = await trx('configuracoes_loja').first('metodo_impressao');
       const destination = config?.metodo_impressao === 'ANDROID_BLUETOOTH' ? 'ANDROID_BLUETOOTH' : 'AGENTE_LEGADO';
-      const [job] = await trx('impressoes').insert({ pedido_id: orderId, tipo: 'REIMPRESSAO', origem: 'MANUAL', destino: destination, status: 'PENDENTE', dedup_key: `reimpressao:${orderId}:${Date.now()}:${randomToken(8)}`, disponivel_em: trx.fn.now(), payload_snapshot: { ...sanitizeAuditPayload(order), segunda_via: true }, solicitado_por_usuario_id: context.user.id }).returning('*');
-      await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'IMPRESSAO.SOLICITAR', descricao: 'Impressao manual solicitada', recursoTipo: 'impressao', recursoId: job.id, ...context, payload: { pedido_id: orderId } });
-      return { ...serializePrintJob(job), agente_configurado: destination === 'ANDROID_BLUETOOTH' || Boolean(env.PRINT_AGENT_TOKEN), aviso: destination === 'AGENTE_LEGADO' && !env.PRINT_AGENT_TOKEN ? 'sem agente configurado' : null };
+      const dedupKey = `reimpressao:${order.id}:${context.user.id}:${sha256(idempotencyKey ?? randomToken())}`;
+      const [inserted] = await trx('impressoes').insert({
+        pedido_id: order.id, tipo: 'REIMPRESSAO', origem: 'MANUAL', destino: destination, status: 'PENDENTE',
+        dedup_key: dedupKey, disponivel_em: trx.fn.now(), payload_snapshot: { ...sanitizeAuditPayload(order), segunda_via: true },
+        solicitado_por_usuario_id: context.user.id,
+      }).onConflict('dedup_key').ignore().returning('*');
+      const job = inserted ?? await trx('impressoes').where({ dedup_key: dedupKey, pedido_id: order.id, solicitado_por_usuario_id: context.user.id }).first();
+      if (!job) throw new AppError('Nao foi possivel confirmar a solicitacao.', 409, 'PRINT_REQUEST_CONFLICT');
+      if (inserted) await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'IMPRESSAO.SOLICITAR', descricao: 'Impressao manual solicitada', recursoTipo: 'impressao', recursoId: job.id, ...context, payload: { pedido_id: orderId } });
+      return {
+        ...serializePrintJob(job), ...(!inserted && { idempotent_replay: true }),
+        agente_configurado: job.destino === 'ANDROID_BLUETOOTH' || Boolean(env.PRINT_AGENT_TOKEN),
+        aviso: job.destino === 'AGENTE_LEGADO' && !env.PRINT_AGENT_TOKEN ? 'sem agente configurado' : null,
+      };
     });
   }
 

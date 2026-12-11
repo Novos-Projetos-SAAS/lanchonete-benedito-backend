@@ -143,9 +143,17 @@ export class AndroidPrintingService {
     const [config, devices, counts] = await Promise.all([
       db('configuracoes_loja').first('metodo_impressao', 'imprimir_automaticamente', 'imprimir_pedidos_painel'),
       db('dispositivos_impressao').orderBy('criado_em', 'desc'),
-      db('impressoes').select('status').count('* as total').groupBy('status'),
+      db('impressoes').select('status', db.raw(`count(*) filter (where
+        (status = 'PENDENTE' and disponivel_em <= now() - interval '5 minutes') or
+        (status = 'EM_PROCESSAMENTO' and lease_ate <= now())
+      ) as atrasadas`)).count('* as total').groupBy('status'),
     ]);
-    return { configuracao: config, dispositivos: devices.map(serializeDevice), fila: Object.fromEntries(counts.map((item) => [item.status, Number(item.total)])) };
+    const delayed = (status) => Number(counts.find((item) => item.status === status)?.atrasadas ?? 0);
+    return {
+      configuracao: config, dispositivos: devices.map(serializeDevice),
+      fila: Object.fromEntries(counts.map((item) => [item.status, Number(item.total)])),
+      atrasos: { pendentes: delayed('PENDENTE'), processamento_vencido: delayed('EM_PROCESSAMENTO') },
+    };
   }
 
   async revoke(deviceId, context) {

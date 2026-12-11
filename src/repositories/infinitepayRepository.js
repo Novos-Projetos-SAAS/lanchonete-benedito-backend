@@ -17,6 +17,12 @@ export class InfinitepayRepository {
   attempt(id, trx = this.database, lock = false) { const query = trx('infinitepay_tentativas').where({ id }); return (lock ? query.forUpdate() : query).first(); }
   attemptForOrder(id, trx = this.database) { return trx('infinitepay_tentativas').where({ pedido_id: id }).first(); }
   attemptByNsu(nsu) { return this.database('infinitepay_tentativas').where({ order_nsu: nsu }).first(); }
+  async hasPendingPaymentSignal(attemptId) {
+    const signal = await this.database('infinitepay_inbox')
+      .where({ tentativa_id: attemptId, event_type: 'paid' })
+      .whereIn('estado', ['PENDENTE', 'PROCESSANDO', 'FALHOU']).first('id');
+    return Boolean(signal);
+  }
   pendingCheckout() { return this.database('infinitepay_tentativas').where({ estado: 'AGUARDANDO_CRIACAO' }).where('valid_until', '>', this.database.fn.now()).orderBy('criado_em').first('id'); }
   async insertAttempt(data, trx) { const [row] = await trx('infinitepay_tentativas').insert(data).returning('*'); return row; }
   async updateAttempt(id, data, trx = this.database) { const [row] = await trx('infinitepay_tentativas').where({ id }).update({ ...data, atualizado_em: trx.fn.now() }).returning('*'); return row; }

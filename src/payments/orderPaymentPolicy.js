@@ -36,7 +36,7 @@ export function validatePaymentCheck(result, attempt, identifiers) {
   if (!Number.isSafeInteger(result.amount) || result.amount < 0 || !Number.isSafeInteger(result.paid_amount) || result.paid_amount < 0 || !Number.isInteger(result.installments) || result.installments < 1 || result.installments > 12 || typeof result.capture_method !== 'string' || !/^[a-z_]{1,30}$/.test(result.capture_method)) {
     throw new AppError('Resposta de pagamento invalida.', 502, 'INFINITEPAY_INVALID_RESPONSE');
   }
-  const pairs = [[result.order_nsu, attempt.order_nsu], [result.transaction_nsu, identifiers.transaction_nsu], [result.slug ?? result.invoice_slug, identifiers.slug]];
+  const pairs = [[result.order_nsu, attempt.order_nsu], [result.transaction_nsu, identifiers.transaction_nsu], [result.slug, identifiers.slug], [result.invoice_slug, identifiers.slug]];
   if (pairs.some(([actual, expected]) => actual != null && actual !== expected)) throw new AppError('Identidade do pagamento divergente.', 502, 'INFINITEPAY_IDENTITY_MISMATCH');
   return {
     amount: result.amount, paid_amount: result.paid_amount, capture_method: result.capture_method, installments: result.installments,

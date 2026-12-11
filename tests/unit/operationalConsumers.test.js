@@ -2,6 +2,8 @@ import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import knex from 'knex';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatPrintTest, PrintingService } from '../../src/services/printingService.js';
+import { OrderService } from '../../src/services/orderService.js';
+import { auditService } from '../../src/services/auditService.js';
 import { AndroidPrintingService } from '../../src/services/androidPrintingService.js';
 import { NotificationService } from '../../src/services/notificationService.js';
 import { processNextPush } from '../../src/notifications/pushWorker.js';
@@ -39,6 +41,115 @@ function database(respond) {
 }
 
 afterEach(async () => { Object.assign(env, qzDefaults); vi.restoreAllMocks(); await Promise.all(databases.splice(0).map((db) => db.destroy())); });
+
+describe('edição e impressão de pedidos tradicionais', () => {
+  it('conta atrasos na fila inteira sem reservar ou reenviar trabalhos', async () => {
+    const { db, queries } = database((sql) => sql.includes('from "impressoes"') ? [
+      { status: 'PENDENTE', total: '13', atrasadas: '3' },
+      { status: 'EM_PROCESSAMENTO', total: '2', atrasadas: '1' },
+      { status: 'RESULTADO_INDETERMINADO', total: '7', atrasadas: '0' },
+    ] : []);
+    const result = await new AndroidPrintingService(() => db).adminStatus();
+    expect(result.fila.PENDENTE).toBe(13);
+    expect(result.atrasos).toEqual({ pendentes: 3, processamento_vencido: 1 });
+    const { sql } = queries.find((query) => query.sql.includes('from "impressoes"'));
+    expect(sql).toContain("disponivel_em <= now() - interval '5 minutes'");
+    expect(sql).toContain('lease_ate <= now()');
+    expect(queries.every((query) => query.sql.startsWith('select'))).toBe(true);
+  });
+
+  const context = { user: { id: '19' } };
+  const order = {
+    id: '11', versao: 2, canal_pedido: 'PAINEL', fluxo_pagamento: 'TRADICIONAL',
+    status: 'PENDENTE', status_pagamento: 'PENDENTE', tipo_entrega: 'RETIRADA',
+    cliente_nome: 'Teste', cliente_telefone: '00000000000', metodo_pagamento_id: '1',
+    total: '13.00', itens: [{ produto_id: '7', tipo_pao_id: '3', quantidade: 1, adicionais: [] }],
+  };
+
+  function editFixture(current = order, printStatus = 'PENDENTE') {
+    const { db, queries } = database((sql) => sql.includes('from "impressoes"') ? [{ id: '9', status: printStatus }] : []);
+    const final = { ...current, versao: 3, observacoes: 'Sem molho' };
+    const orders = {
+      database: db, detail: vi.fn().mockResolvedValueOnce(current).mockResolvedValue(final),
+      updateOrder: vi.fn().mockResolvedValue(final), replaceItems: vi.fn(),
+    };
+    const catalog = { catalogForPricing: vi.fn().mockResolvedValue({
+      products: [{ id: '7', nome: 'Lanche', ativo: true, disponivel_hoje: true, categoria_ativa: true, preco_base: '12.00' }],
+      breads: [{ id: '3', produto_id: '7', nome: 'Integral', ativo: true, vinculo_ativo: true, acrescimo: '1.00' }],
+      paymentMethod: { id: '1', nome: 'Pix' },
+    }) };
+    vi.spyOn(auditService, 'registrar').mockResolvedValue(undefined);
+    return { service: new OrderService({ orders, catalog, store: { config: async () => ({}) } }), orders, queries, final };
+  }
+
+  it('preserva o pão e atualiza somente a comanda automática pendente antes do commit', async () => {
+    const { service, orders, queries, final } = editFixture();
+    await service.update(order.id, { versao: 2, observacoes: 'Sem molho' }, context);
+    expect(orders.detail).toHaveBeenCalledWith(order.id, expect.anything(), true);
+    expect(orders.replaceItems.mock.calls[0][1][0]).toMatchObject({ tipo_pao_id: '3', subtotal: '13.00' });
+    const lock = queries.find(({ sql }) => sql.includes('from "impressoes"') && sql.includes('for update'));
+    expect(lock.bindings).toEqual(expect.arrayContaining([order.id, 'COMANDA', 'AUTOMATICA']));
+    const update = queries.find(({ sql }) => sql.startsWith('update "impressoes"'));
+    expect(update.sql).toContain('"payload_snapshot"');
+    expect(update.bindings).toEqual(expect.arrayContaining([final, 'PENDENTE']));
+    expect(queries.at(-1).sql).toMatch(/^COMMIT/);
+  });
+
+  it.each(['PAGO', 'ESTORNADO'])('recusa recalcular valor e método de pedido %s', async (status) => {
+    const { service, orders } = editFixture({ ...order, status_pagamento: status });
+    await expect(service.update(order.id, { versao: 2, metodo_pagamento_id: '2' }, context))
+      .rejects.toMatchObject({ statusCode: 409, code: 'ORDER_NOT_EDITABLE' });
+    expect(orders.updateOrder).not.toHaveBeenCalled();
+  });
+
+  it('não edita se a fila já reservou a comanda', async () => {
+    const { service, orders } = editFixture(order, 'EM_PROCESSAMENTO');
+    await expect(service.update(order.id, { versao: 2 }, context)).rejects.toMatchObject({ statusCode: 409, code: 'PRINT_IN_PROGRESS' });
+    expect(orders.updateOrder).not.toHaveBeenCalled();
+  });
+
+  it.each(['RESULTADO_INDETERMINADO', 'CONCLUIDA', 'FALHOU'])('preserva a comanda em estado %s', async (status) => {
+    const { service, queries } = editFixture(order, status);
+    await service.update(order.id, { versao: 2, observacoes: 'Sem molho' }, context);
+    expect(queries.some(({ sql }) => sql.startsWith('update "impressoes"'))).toBe(false);
+  });
+
+  it('deduplica a mesma tentativa no escopo do pedido e usuário sem reabrir trabalho indeterminado', async () => {
+    const attempts = new Map();
+    const { db, queries } = database((sql, values) => {
+      if (sql.startsWith('insert into "impressoes"')) {
+        const key = values.find((value) => String(value).startsWith('reimpressao:'));
+        if (attempts.has(key)) return [];
+        const job = { id: attempts.size + 1, destino: 'ANDROID_BLUETOOTH', status: 'PENDENTE', dedup_key: key };
+        attempts.set(key, job);
+        return [job];
+      }
+      if (sql.includes('from "impressoes"')) return [attempts.get(values.find((value) => attempts.has(value)))];
+      return [];
+    });
+    const audit = vi.spyOn(auditService, 'registrar').mockResolvedValue(undefined);
+    const service = new PrintingService(() => db, { detail: async (id) => ({ ...order, id }) });
+    const key = 'solicitacao-123456789';
+    const first = await service.request(order.id, context, key);
+    attempts.get(first.dedup_key).status = 'RESULTADO_INDETERMINADO';
+    await expect(service.request(order.id, context, key)).resolves.toMatchObject({
+      id: first.id, idempotent_replay: true, status: 'RESULTADO_INDETERMINADO',
+    });
+    await service.request(order.id, context, key + '-nova');
+    await service.request('22', context, key);
+    await service.request(order.id, { user: { id: '20' } }, key);
+    expect(attempts.size).toBe(4);
+    expect(audit).toHaveBeenCalledTimes(4);
+    expect(queries.some(({ sql }) => sql.includes('on conflict ("dedup_key") do nothing'))).toBe(true);
+    expect(queries.some(({ sql }) => sql.startsWith('update "impressoes"'))).toBe(false);
+  });
+
+  it('rejeita chave malformada sem entrar na transação', async () => {
+    const provider = vi.fn();
+    await expect(new PrintingService(provider).request(order.id, context, 'curta')).rejects.toMatchObject({ statusCode: 400 });
+    expect(provider).not.toHaveBeenCalled();
+  });
+});
 
 describe('payment gates on operational consumers', () => {
   it('blocks text and HTML receipts for current pending online orders', async () => {

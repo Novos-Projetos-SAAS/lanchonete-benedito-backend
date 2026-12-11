@@ -21,6 +21,7 @@ publicRoutes.get('/cardapio', publicStatusLimiter, asyncHandler(publicCatalogCon
 publicRoutes.get('/cardapio/produtos/:id', validate(idParamsSchema, 'params'), asyncHandler(publicCatalogController.product));
 publicRoutes.get('/metodos-pagamento', publicStatusLimiter, asyncHandler(publicCatalogController.paymentMethods));
 publicRoutes.post('/pedidos', paymentResponseHeaders, publicOrderLimiter, validate(createOrderSchema), publicOrderCustomerLimiter, asyncHandler(orderController.createPublic));
+publicRoutes.post('/pedidos/recuperar', paymentResponseHeaders, trackingLimiter, asyncHandler(orderController.recoverPublic));
 publicRoutes.get('/pedidos/acompanhar/:codigo', paymentResponseHeaders, trackingLimiter, validate(trackingParamsSchema, 'params'), asyncHandler(orderController.track));
 publicRoutes.get('/pedidos/acompanhar/:codigo/pagamento', paymentResponseHeaders, trackingLimiter, validate(trackingParamsSchema, 'params'), asyncHandler(infinitepayController.status));
 publicRoutes.post('/pedidos/acompanhar/:codigo/pagamento/confirmar', paymentResponseHeaders, paymentConfirmLimiter, validate(trackingParamsSchema, 'params'), validate(infinitepayConfirmSchema), asyncHandler(infinitepayController.confirm));

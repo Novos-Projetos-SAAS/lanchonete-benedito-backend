@@ -113,7 +113,7 @@ Object.assign(openapi.paths, {
   '/auth/me': { get: operation({ tag: 'Auth', summary: 'Usuario e permissoes atuais' }) },
   '/admin/pedidos': {
     get: operation({ tag: 'Pedidos', summary: 'Lista pedidos', query: [...pageQuery, { in: 'query', name: 'status', schema: { enum: ['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'SAIU_PARA_ENTREGA', 'ENTREGUE', 'CANCELADO'] } }, { in: 'query', name: 'status_pagamento', schema: { enum: ['PENDENTE', 'PAGO', 'ESTORNADO'] } }, { in: 'query', name: 'tipo_entrega', schema: { enum: ['ENTREGA', 'RETIRADA'] } }] }),
-    post: operation({ tag: 'Pedidos', summary: 'Cria ENTREGA ou RETIRADA no PAINEL mesmo com WEB fechada', csrf: true, created: true, body: jsonBody(ref('CreateOrder')) }),
+    post: operation({ tag: 'Pedidos', summary: 'Cria ENTREGA ou RETIRADA no painel com chave por operador', csrf: true, created: true, params: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', minLength: 16, maxLength: 200 } }], body: jsonBody(ref('CreateOrder')), responses: { 200: { description: 'Repetição idempotente' } } }),
   },
   '/admin/usuarios': { get: operation({ tag: 'Administracao', summary: 'Lista colaboradores', query: pageQuery }), post: operation({ tag: 'Administracao', summary: 'Cria colaborador', csrf: true, created: true, body: jsonBody(ref('UserCreate')) }) },
   '/admin/usuarios/{id}/redefinir-senha': { post: operation({ tag: 'Administracao', summary: 'Redefine senha de outro usuario ativo; exige usuarios.redefinir_senha', csrf: true, params: [idParameter], body: jsonBody(ref('ResetPassword')) }) },
@@ -243,3 +243,11 @@ openapi.paths['/agente-impressao/android/credencial/rotacionar'] = { post: { tag
 openapi.paths['/agente-impressao/android/credencial/desvincular'] = { post: { tags: ['Agente'], summary: 'Revoga a propria credencial antes de limpar o pareamento local', security: deviceSecurity, responses: { 200: { description: 'Dispositivo revogado' }, 401: commonErrors[401] } } };
 openapi.paths['/admin/qz/assinar'].post.requestBody = jsonBody({ type: 'object', additionalProperties: false, required: ['job_id', 'request'], properties: { job_id: ref('BigIntId'), request: { type: 'string', maxLength: 10000, description: 'JSON QZ print canônico: printer.name, options com defaults seguros, raw command/plain contendo somente texto exato do job, timestamp recente. Pre-assinatura: qz.print(config,data,assinatura,timestamp).' } } });
 openapi.paths['/pedidos'].post.responses[202] = { description: 'Pedido preservado, checkout em criacao ou resultado incerto; nao recriar com outra chave.' };
+for (const path of ['/pedidos/recuperar', '/admin/pedidos/recuperar']) {
+  const admin = path.startsWith('/admin/');
+  openapi.paths[path] = { post: operation({
+    tag: 'Pedidos', auth: admin, csrf: admin,
+    summary: 'Recupera pedido confirmado ou encerra tentativa sem pedido antes de permitir novo envio',
+    params: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string' }, description: 'cp2.<milissegundos Unix>.<UUID v4>, válido por 24 horas. Aceita UUID v4 anterior.' }],
+  }) };
+}

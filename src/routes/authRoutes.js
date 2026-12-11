@@ -7,6 +7,10 @@ import { validate } from '../middlewares/validate.js';
 import { changePasswordSchema, loginSchema } from '../validators/schemas.js';
 
 export const authRoutes = Router();
+authRoutes.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 authRoutes.get('/csrf', authController.csrf);
 authRoutes.post('/login', loginLimiter, requireAllowedOrigin, validate(loginSchema), loginAccountLimiter, asyncHandler(authController.login));
 authRoutes.post('/refresh', refreshLimiter, requireAllowedOrigin, requireCsrf, asyncHandler(authController.refresh));
