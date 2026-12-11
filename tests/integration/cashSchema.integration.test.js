@@ -1,0 +1,49 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import knex from 'knex';
+
+const enabled = process.env.RUN_DB_INTEGRATION === 'true' && Boolean(process.env.DATABASE_TEST_URL) && process.env.DATABASE_TEST_URL !== process.env.DATABASE_URL && process.env.NODE_ENV !== 'production';
+const db = enabled ? knex({ client: 'pg', connection: process.env.DATABASE_TEST_URL, pool: { min: 0, max: 2 } }) : null;
+afterAll(async () => { await db?.destroy(); });
+
+describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
+  it('captura recebimento e estorno uma vez, fecha com saldo conferido e preserva movimentos', async () => {
+    const rollback = new Error('ROLLBACK_TEST_ONLY');
+    await expect(db.transaction(async (trx) => {
+      const user = await trx('usuarios').where({ ativo: true }).first('id');
+      const method = await trx('metodos_pagamento').where({ codigo: 'DINHEIRO' }).first();
+      expect(await trx('caixas').where({ status: 'ABERTO' }).first()).toBeUndefined();
+      const open = (executor) => executor('caixas').insert({ chave: randomUUID(), aberto_por: user.id, saldo_inicial: '100.00' }).returning('*');
+      const [shift] = await open(trx);
+      await expect(trx.transaction(open)).rejects.toMatchObject({ code: '23505' });
+      const createOrder = async () => (await trx('pedidos').insert({
+        codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA', cliente_telefone: '11999999999',
+        tipo_entrega: 'RETIRADA', metodo_pagamento_id: method.id, metodo_pagamento_nome_snapshot: method.nome,
+        subtotal: '35.50', total: '35.50', criado_por_usuario_id: user.id,
+      }).returning('id'))[0];
+      const order = await createOrder();
+      await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' });
+      await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' });
+      expect(await trx('caixa_movimentos').where({ pedido_id: order.id })).toHaveLength(1);
+      await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'ESTORNADO' });
+      expect(await trx('caixa_movimentos').where({ pedido_id: order.id })).toHaveLength(2);
+      const manual = (executor, tipo, valor) => executor('caixa_movimentos').insert({
+        caixa_id: shift.id, chave: 'manual:' + randomUUID(), tipo, origem: 'CAIXA', metodo: 'DINHEIRO', usuario_id: user.id, motivo: 'QA', valor,
+      });
+      await manual(trx, 'SUPRIMENTO', '20.00');
+      await manual(trx, 'SANGRIA', '10.00');
+      const close = (executor, expected) => executor('caixas').where({ id: shift.id }).update({
+        status: 'FECHADO', versao: 2, fechado_por: user.id, fechado_em: executor.fn.now(),
+        dinheiro_esperado: expected, dinheiro_contado: '110.00', diferenca: expected === '110.00' ? '0.00' : '1.00', motivo_diferenca: 'QA',
+      });
+      await expect(trx.transaction((sp) => close(sp, '109.00'))).rejects.toMatchObject({ code: '23514' });
+      await close(trx, '110.00');
+      await expect(trx.transaction((sp) => manual(sp, 'SUPRIMENTO', '1.00'))).rejects.toMatchObject({ code: '23514' });
+      await expect(trx.transaction((sp) => sp('caixa_movimentos').where({ caixa_id: shift.id }).delete())).rejects.toMatchObject({ code: '23514' });
+      const outside = await createOrder();
+      await trx('pedidos').where({ id: outside.id }).update({ status_pagamento: 'PAGO' });
+      expect(await trx('caixa_movimentos').where({ pedido_id: outside.id }).first()).toMatchObject({ caixa_id: null, valor: '35.50' });
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+});

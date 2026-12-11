@@ -319,3 +319,22 @@ openapi.paths['/admin/comandas/{id}/extrato'] = { get: operation({ tag: 'Atendim
 openapi.paths['/admin/comandas/{id}/solicitar-pagamento'] = { post: operation({ tag: 'Atendimento', summary: 'Congela consumo servido; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion }, ['versao']) }) };
 openapi.paths['/admin/comandas/{id}/reabrir'] = { post: operation({ tag: 'Atendimento', summary: 'Reabre conta sem recebimentos; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 } }, ['versao', 'motivo']) }) };
 openapi.paths['/admin/comandas/{id}/fechar'] = { post: operation({ tag: 'Atendimento', summary: 'Registra recebimento presencial integral e libera mesa; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ chave: { type: 'string', format: 'uuid' }, versao: attendanceVersion, pagamentos: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['metodo_pagamento_id','valor'], properties: { metodo_pagamento_id: ref('BigIntId'), valor: attendanceMoney, valor_entregue: attendanceMoney } } } }, ['chave','versao','pagamentos']) }) };
+
+openapi.tags.push({ name: 'Caixa' });
+const cashKey = { type: 'string', format: 'uuid' };
+const cashReason = { type: 'string', minLength: 1, maxLength: 500 };
+const cashPeriod = ['data_inicio','data_fim'].map((name) => ({ in: 'query', name, required: true, schema: { type: 'string', format: 'date' } }));
+Object.assign(openapi.paths, {
+  '/admin/caixa/atual': { get: operation({ tag: 'Caixa', summary: 'Resumo do turno aberto ou null; exige caixa.listar' }) },
+  '/admin/caixa/relatorio': { get: operation({ tag: 'Caixa', summary: 'Eventos financeiros por data de registro, origem, forma e vinculo; exige caixa.listar', query: cashPeriod }) },
+  '/admin/caixa': {
+    get: operation({ tag: 'Caixa', summary: 'Lista turnos; exige caixa.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTO','FECHADO'] })] }),
+    post: operation({ tag: 'Caixa', summary: 'Abre turno unico; exige caixa.abrir', csrf: true, created: true, body: attendanceBody({ chave: cashKey, saldo_inicial: attendanceMoney }, ['chave','saldo_inicial']) }),
+  },
+  '/admin/caixa/{id}': { get: operation({ tag: 'Caixa', summary: 'Resumo e conferencia por turno; exige caixa.listar', params: [idParameter] }) },
+  '/admin/caixa/{id}/movimentos': {
+    get: operation({ tag: 'Caixa', summary: 'Trilha de movimentos do turno; exige caixa.listar', params: [idParameter], query: attendancePagination }),
+    post: operation({ tag: 'Caixa', summary: 'Sangria ou suprimento; exige caixa.movimentar', csrf: true, params: [idParameter], body: attendanceBody({ chave: cashKey, versao: attendanceVersion, tipo: { enum: ['SANGRIA','SUPRIMENTO'] }, valor: attendanceMoney, motivo: cashReason }, ['chave','versao','tipo','valor','motivo']) }),
+  },
+  '/admin/caixa/{id}/fechar': { post: operation({ tag: 'Caixa', summary: 'Fecha turno com dinheiro contado e justificativa de diferenca; exige caixa.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion, dinheiro_contado: attendanceMoney, dinheiro_esperado: { type: 'string', pattern: '^-?(0|[1-9][0-9]{0,9})[.][0-9]{2}$' }, motivo_diferenca: cashReason }, ['versao','dinheiro_contado','dinheiro_esperado']) }) },
+});

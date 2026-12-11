@@ -30,6 +30,11 @@ describe.skipIf(!enabled)('fechamento financeiro em banco isolado', () => {
       await expect(trx.transaction(close)).rejects.toMatchObject({ code: '23514' });
       await trx('comandas_pagamentos').insert({ comanda_id: tab.id, metodo_pagamento_id: cash.id, metodo_codigo_snapshot: cash.codigo, metodo_nome_snapshot: cash.nome, valor: '65.00', valor_entregue: '70.00', troco: '5.00' });
       await close(trx);
+      const payments = await trx('comandas_pagamentos').where({ comanda_id: tab.id }).select('id');
+      const movements = await trx('caixa_movimentos').whereIn('comanda_pagamento_id', payments.map((p) => p.id)).orderBy('id');
+      expect(movements).toHaveLength(2);
+      expect(movements.map((m) => m.valor)).toEqual(['50.01','65.00']);
+      expect(movements.every((m) => m.origem === 'COMANDA' && m.pedido_id === null)).toBe(true);
       await trx.raw('SET CONSTRAINTS comanda_fechamento_commit_guard IMMEDIATE');
       await expect(trx.transaction((sp) => sp('comandas_pagamentos').where({ comanda_id: tab.id }).delete())).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('comandas').where({ id: tab.id }).update({ status: 'ABERTA', fechado_em: null, fechado_por_usuario_id: null }))).rejects.toMatchObject({ code: '23514' });
