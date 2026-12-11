@@ -291,3 +291,21 @@ Object.assign(openapi.paths, {
     post: operation({ tag: 'Atendimento', summary: 'Cancela comanda aberta sem consumo; exige comandas.cancelar', csrf: true, params: [idParameter], body: attendanceBody({ motivo: { type: 'string', minLength: 1, maxLength: 500 }, versao: attendanceVersion }, ['motivo', 'versao']) }),
   },
 });
+
+const attendanceOrderParameter = { in: 'path', name: 'pedidoId', required: true, schema: ref('BigIntId') };
+const attendanceOrderItem = {
+  type: 'object', additionalProperties: false, required: ['produto_id', 'quantidade'],
+  properties: { produto_id: ref('BigIntId'), tipo_pao_id: nullableTableId, quantidade: { type: 'integer', minimum: 1, maximum: 50 }, observacoes: { type: ['string', 'null'], maxLength: 300 }, adicionais: { type: 'array', maxItems: 30, items: { type: 'object', additionalProperties: false, required: ['adicional_id', 'quantidade'], properties: { adicional_id: ref('BigIntId'), quantidade: { type: 'integer', minimum: 1, maximum: 20 } } } } },
+};
+Object.assign(openapi.paths, {
+  '/admin/comandas/{id}/pedidos': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista pedidos da comanda; exige comandas.listar', params: [idParameter], query: attendancePagination }),
+    post: operation({ tag: 'Atendimento', summary: 'Lanca consumo local; exige comandas.lancar', csrf: true, created: true, params: [idParameter], body: attendanceBody({ chave: { type: 'string', format: 'uuid' }, versao: attendanceVersion, itens: { type: 'array', minItems: 1, maxItems: 30, items: attendanceOrderItem }, observacoes: { type: ['string', 'null'], maxLength: 500 } }, ['chave', 'versao', 'itens']), responses: { 200: { description: 'Retentativa idempotente' } } }),
+  },
+  '/admin/comandas/{id}/pedidos/{pedidoId}': {
+    get: operation({ tag: 'Atendimento', summary: 'Detalha pedido da comanda; exige comandas.listar', params: [idParameter, attendanceOrderParameter] }),
+  },
+  '/admin/comandas/{id}/pedidos/{pedidoId}/cancelar': {
+    post: operation({ tag: 'Atendimento', summary: 'Cancela pedido pendente sem impressao; exige comandas.cancelar_pedido', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 } }, ['versao', 'versao_pedido', 'motivo']) }),
+  },
+});

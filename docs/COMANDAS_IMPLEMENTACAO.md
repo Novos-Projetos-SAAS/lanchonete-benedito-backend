@@ -40,3 +40,17 @@ A migration 012 é apenas infraestrutura: nenhuma rota pública/administrativa, 
 - Listagens paginadas com filtro de situacao/status. Sem exclusao fisica. Escritas auditadas na mesma transacao. A desativacao e troca do numero de mesa ocupada sao bloqueadas.
 - Abertura presencial administrativa segue a regra atual de pedidos PAINEL, independente do horario de delivery. Caixa, pedidos, fechamento, pagamentos e Socket.IO ainda nao integrados. Nao disponibilizar em producao sem homologacao.
 - Ao integrar pedidos, revisar cancelamento/transferencia e ordem de locks, incluindo pedidos e registros financeiros; manter o cancelamento de comanda com consumo bloqueado ate existir fluxo seguro.
+
+## Etapa 3 — pedidos de consumo local
+
+Migration 013: FK pedidos.comanda_id, modalidade CONSUMO_LOCAL exclusiva do painel, telefone e metodo de pagamento opcionais apenas para consumo local (pagamento pendente, sem forma de pagamento nesta etapa). Trigger preserva vinculo e campos historicos do pedido e impede inclusao em comanda nao aberta. A view de vendas anterior exclui consumo local ate conciliacao; nao modificar as funcoes/guards historicos de InfinitePay.
+
+Novas permissoes da seed 007: comandas.lancar e comandas.cancelar_pedido. Contratos:
+- GET /api/v1/admin/comandas/:id/pedidos (paginado).
+- GET /api/v1/admin/comandas/:id/pedidos/:pedidoId.
+- POST /api/v1/admin/comandas/:id/pedidos: { chave: UUID v4, versao: inteiro, itens: itens do catalogo, observacoes?: string }. Reenvio com mesma chave e payload retorna resultado original enquanto o registro de idempotencia existir (janela de retencao de 24 horas); apos replay consultar comanda para estado atual.
+- POST /api/v1/admin/comandas/:id/pedidos/:pedidoId/cancelar: { versao, versao_pedido, motivo }.
+
+Preco compartilhado com delivery/retirada, sem recalcular pedidos anteriores. Total refeito pela soma dos pedidos nao cancelados, dentro de transacao com lock da comanda. Cancelamento de comanda exige ausencia de pedidos ativos, inclusive de valor zero. Pedidos locais ficam isolados das rotas genericas de pedidos e dos relatorios legados nesta fase. Sem impressao, notificacao de cozinha ou pagamento; cancelamento apenas PENDENTE sem impressao. Apos esta etapa, atualizar contratos de frontend, habilitar producao e impressao de forma coordenada, rever locks e integrar fechamento/relatorios. Nao liberar em producao.
+
+Testes novos: tabOrderService.test.js e tabOrdersSchema.integration.test.js. Execucao ainda pendente em ambiente autorizado; revisar tambem a compatibilidade da view em PostgreSQL 15+ e validar upgrade com registros legados antes de homologar.
