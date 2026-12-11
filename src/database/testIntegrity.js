@@ -21,6 +21,7 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  { migration: 13, table: 'pedidos', column: 'comanda_id' },
   ...['numero', 'ativo'].map((column) => ({ migration: 12, table: 'mesas', column })),
   ...['mesa_id', 'status', 'versao', 'total', 'aberto_por_usuario_id', 'fechado_por_usuario_id', 'aberto_em', 'fechado_em', 'motivo_cancelamento'].map((column) => ({ migration: 12, table: 'comandas', column })),
   ...['comanda_id', 'usuario_id', 'acao', 'dados'].map((column) => ({ migration: 12, table: 'comandas_historico', column })),
@@ -43,6 +44,7 @@ const SCHEMA_COLUMNS = Object.freeze([
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
+  { migration: 13, name: 'pedidos_comanda_id_idx' },
   { migration: 12, name: 'comandas_mesa_ativa_unique' },
   { migration: 10, name: 'catalogo_relatorios_codigo_unique' },
   { migration: 6, name: 'impressoes_destino_fila_idx' },

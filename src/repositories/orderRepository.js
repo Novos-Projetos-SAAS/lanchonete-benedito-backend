@@ -41,7 +41,7 @@ export class OrderRepository {
 
     async list(filters) {
         const { page = 1, limit = 10, status, status_pagamento, metodo_pagamento_id, tipo_entrega, busca, data_inicio, data_fim, order = 'desc' } = filters;
-        const query = this.database('pedidos');
+        const query = this.database('pedidos').whereNot('tipo_entrega', 'CONSUMO_LOCAL');
         applyOperationalFilter(query);
         if (status) query.where({ status });
         if (status_pagamento) query.where({ status_pagamento });

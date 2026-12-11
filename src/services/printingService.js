@@ -74,6 +74,7 @@ export class PrintingService {
   async receipt(orderId, format) {
     const order = await this.orders.detail(orderId);
     if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+    if (order.comanda_id != null) throw new AppError('Impressao de consumo local ainda nao habilitada.', 409, 'TAB_PRINT_NOT_ENABLED');
     assertOperationalRelease(order);
     if (format === 'html') return { contentType: 'text/html; charset=utf-8', content: formatHtmlReceipt(order) };
     if (format !== 'texto') throw new AppError('Formato deve ser texto ou html.', 422, 'INVALID_RECEIPT_FORMAT');
@@ -88,6 +89,7 @@ export class PrintingService {
     return db.transaction(async (trx) => {
       const order = await this.orders.detail(orderId, trx, true);
       if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+      if (order.comanda_id != null) throw new AppError('Impressao de consumo local ainda nao habilitada.', 409, 'TAB_PRINT_NOT_ENABLED');
       assertOperationalRelease(order);
       const config = await trx('configuracoes_loja').first('metodo_impressao');
       const destination = config?.metodo_impressao === 'ANDROID_BLUETOOTH' ? 'ANDROID_BLUETOOTH' : 'AGENTE_LEGADO';

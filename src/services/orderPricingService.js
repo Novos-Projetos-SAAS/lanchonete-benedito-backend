@@ -16,7 +16,34 @@ export function priceOrder(input, catalog, storeConfig) {
   }
   if (input.tipo_entrega === 'RETIRADA' && input.endereco) throw new AppError('Endereco nao deve ser enviado para retirada.', 422, 'ADDRESS_NOT_ALLOWED');
   if (!catalog.paymentMethod) throw new AppError('Metodo de pagamento indisponivel.', 422, 'PAYMENT_METHOD_UNAVAILABLE');
-  const snapshots = input.itens.map((requested) => {
+  const { items, subtotalCents } = priceItems(input.itens, catalog);
+  const deliveryCents = input.tipo_entrega === 'ENTREGA' ? decimalToCents(storeConfig.taxa_entrega, 'taxa de entrega') : 0;
+  const totalCents = addCents(subtotalCents, deliveryCents);
+  let changeFor = null;
+  let changeAmount = null;
+  if (input.precisa_troco) {
+    if (catalog.paymentMethod.codigo !== 'DINHEIRO') throw new AppError('Troco permitido somente para pagamento em dinheiro.', 422, 'CHANGE_NOT_ALLOWED');
+    const requestedChange = decimalToCents(input.troco_para, 'troco_para');
+    if (requestedChange == null || requestedChange <= totalCents) throw new AppError('troco_para deve ser maior que o total.', 422, 'INVALID_CHANGE');
+    changeFor = centsToDecimal(requestedChange);
+    changeAmount = centsToDecimal(requestedChange - totalCents);
+  } else if (input.troco_para != null) {
+    throw new AppError('Nao informe troco_para sem solicitar troco.', 422, 'INVALID_CHANGE');
+  }
+  return {
+    items,
+    subtotal: centsToDecimal(subtotalCents),
+    deliveryFee: centsToDecimal(deliveryCents),
+    discount: '0.00',
+    total: centsToDecimal(totalCents),
+    changeFor,
+    changeAmount,
+    paymentMethod: catalog.paymentMethod,
+  };
+}
+
+export function priceItems(itens, catalog) {
+  const snapshots = itens.map((requested) => {
     const product = catalog.products.find((item) => sameId(item.id, requested.produto_id));
     if (!product || !product.ativo || !product.disponivel_hoje || product.deletado_em || !product.categoria_ativa || product.categoria_deletada_em || product.preco_base == null) {
       throw new AppError(`Produto ${requested.produto_id} indisponivel.`, 422, 'PRODUCT_UNAVAILABLE');
@@ -69,27 +96,5 @@ export function priceOrder(input, catalog, storeConfig) {
     };
   });
   const subtotalCents = addCents(...snapshots.map((item) => item.subtotalCents));
-  const deliveryCents = input.tipo_entrega === 'ENTREGA' ? decimalToCents(storeConfig.taxa_entrega, 'taxa de entrega') : 0;
-  const totalCents = addCents(subtotalCents, deliveryCents);
-  let changeFor = null;
-  let changeAmount = null;
-  if (input.precisa_troco) {
-    if (catalog.paymentMethod.codigo !== 'DINHEIRO') throw new AppError('Troco permitido somente para pagamento em dinheiro.', 422, 'CHANGE_NOT_ALLOWED');
-    const requestedChange = decimalToCents(input.troco_para, 'troco_para');
-    if (requestedChange == null || requestedChange <= totalCents) throw new AppError('troco_para deve ser maior que o total.', 422, 'INVALID_CHANGE');
-    changeFor = centsToDecimal(requestedChange);
-    changeAmount = centsToDecimal(requestedChange - totalCents);
-  } else if (input.troco_para != null) {
-    throw new AppError('Nao informe troco_para sem solicitar troco.', 422, 'INVALID_CHANGE');
-  }
-  return {
-    items: snapshots.map(({ subtotalCents: _, ...item }) => item),
-    subtotal: centsToDecimal(subtotalCents),
-    deliveryFee: centsToDecimal(deliveryCents),
-    discount: '0.00',
-    total: centsToDecimal(totalCents),
-    changeFor,
-    changeAmount,
-    paymentMethod: catalog.paymentMethod,
-  };
+  return { items: snapshots.map(({ subtotalCents: _, ...item }) => item), subtotalCents };
 }
