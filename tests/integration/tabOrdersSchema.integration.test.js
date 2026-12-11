@@ -23,7 +23,9 @@ describe.skipIf(!enabled)('integridade do consumo local em banco isolado', () =>
       await expect(trx.transaction((sp) => insert(sp, { canal_pedido: 'WEB' }))).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('pedidos').where({ id: order.id }).update({ total: '15.00', subtotal: '15.00' }))).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' }))).rejects.toMatchObject({ code: '23514' });
-      await trx('comandas').where({ id: tab.id }).update({ status: 'AGUARDANDO_PAGAMENTO' });
+      await expect(trx.transaction((sp) => sp('comandas').where({ id: tab.id }).update({ status: 'AGUARDANDO_PAGAMENTO' }))).rejects.toMatchObject({ code: '23514' });
+      for (const status of ['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE']) await trx('pedidos').where({ id: order.id }).update({ status });
+      await trx('comandas').where({ id: tab.id }).update({ total: '12.00', status: 'AGUARDANDO_PAGAMENTO' });
       await expect(trx.transaction((sp) => insert(sp))).rejects.toMatchObject({ code: '23514' });
       throw rollback;
     })).rejects.toBe(rollback);

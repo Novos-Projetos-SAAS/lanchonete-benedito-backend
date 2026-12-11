@@ -18,7 +18,7 @@ describe.skipIf(!enabled)('fundacao de mesas e comandas em banco isolado', () =>
       expect(comanda.status).toBe('ABERTA');
       expect(comanda.total).toBe('0.00');
       await expect(trx.transaction((savepoint) => savepoint('comandas').insert(dados))).rejects.toMatchObject({ code: '23505' });
-      await trx('comandas').where({ id: comanda.id }).update({ status: 'AGUARDANDO_PAGAMENTO' });
+      await expect(trx.transaction((sp) => sp('comandas').where({ id: comanda.id }).update({ status: 'AGUARDANDO_PAGAMENTO' }))).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((savepoint) => savepoint('comandas').insert(dados))).rejects.toMatchObject({ code: '23505' });
       await expect(trx.transaction((savepoint) => savepoint('comandas').where({ id: comanda.id }).update({ status: 'CANCELADA' }))).rejects.toMatchObject({ code: '23514' });
       await trx('comandas').where({ id: comanda.id }).update({
