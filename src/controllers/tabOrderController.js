@@ -2,6 +2,8 @@ import { tabOrderService } from '../services/tabOrderService.js';
 import { paginated, requestAuditContext, success } from './helpers.js';
 
 export const tabOrderController = {
+  async kitchen(req, res) { return paginated(res, await tabOrderService.kitchen(req.query), req.query.page, req.query.limit); },
+  async status(req, res) { return success(res, await tabOrderService.changeStatus(req.params.id, req.params.pedidoId, req.body, requestAuditContext(req))); },
   async list(req, res) { return paginated(res, await tabOrderService.list(req.params.id, req.query), req.query.page, req.query.limit); },
   async detail(req, res) { return success(res, await tabOrderService.detail(req.params.id, req.params.pedidoId)); },
   async create(req, res) {

@@ -26,4 +26,6 @@ export const tabOrderSchema = z.object({
   itens: z.array(orderItemSchema).min(1).max(30),
 }).strict();
 export const tabOrderParamsSchema = z.object({ id, pedidoId: id }).strict();
-export const tabOrderCancelSchema = z.object({ versao: version, versao_pedido: version, motivo: text(500) }).strict();
+export const tabOrderCancelSchema = z.object({ versao: version, versao_pedido: version, motivo: text(500), cozinha_ciente: z.boolean().optional() }).strict();
+export const tabKitchenSchema = page.extend({ status: z.enum(['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA']).optional() }).strict();
+export const tabProductionSchema = z.object({ versao: version, versao_pedido: version, status: z.enum(['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE']) }).strict();

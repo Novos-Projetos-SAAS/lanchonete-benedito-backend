@@ -72,6 +72,20 @@ export class TabRepository {
 
   addHistory(data, trx) { return trx('comandas_historico').insert(data); }
 
+  async kitchen(filters) {
+    const db = this.database;
+    const query = db('pedidos as p').join('comandas as c', 'c.id', 'p.comanda_id').leftJoin('mesas as m', 'm.id', 'c.mesa_id')
+      .whereIn('p.status', ['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA'])
+      .where('c.status', 'ABERTA')
+      .select('p.id', 'p.comanda_id', 'p.status', 'p.versao', 'p.criado_em', 'p.observacoes', 'c.versao as comanda_versao', 'm.numero as mesa_numero');
+    if (filters.status) query.where('p.status', filters.status);
+    const result = await this.paginate(query, filters, [{ column: 'p.criado_em', order: 'asc' }, { column: 'p.id', order: 'asc' }]);
+    if (!result.items.length) return result;
+    const items = await db('itens_pedido').whereIn('pedido_id', result.items.map((row) => row.id)).select('id', 'pedido_id', 'produto_nome_snapshot', 'tipo_pao_nome_snapshot', 'quantidade', 'observacoes').orderBy('id');
+    const extras = items.length ? await db('itens_pedido_adicionais').whereIn('item_pedido_id', items.map((row) => row.id)).select('id', 'item_pedido_id', 'nome_snapshot', 'quantidade_por_unidade').orderBy('id') : [];
+    return { ...result, items: result.items.map((row) => ({ ...row, itens: items.filter((item) => String(item.pedido_id) === String(row.id)).map((item) => ({ ...item, adicionais: extras.filter((extra) => String(extra.item_pedido_id) === String(item.id)) })) })) };
+  }
+
   hasActiveOrders(id, trx) {
     return trx('pedidos').where({ comanda_id: id }).whereNot('status', 'CANCELADO').first('id');
   }

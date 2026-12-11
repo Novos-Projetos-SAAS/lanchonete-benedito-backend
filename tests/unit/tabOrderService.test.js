@@ -14,7 +14,7 @@ const context = { user: { id: '9' } };
 const tab = { id: '10', status: 'ABERTA', versao: 1, cliente_nome: null };
 const order = { id: '20', comanda_id: '10', status: 'PENDENTE', status_pagamento: 'PENDENTE', versao: 1 };
 function fixture() {
-  const trx = vi.fn(() => ({ where: () => ({ first: vi.fn().mockResolvedValue(undefined) }) }));
+  const trx = vi.fn(() => ({ where: () => ({ select: () => ({ forUpdate: vi.fn().mockResolvedValue([]) }) }) }));
   trx.fn = { now: () => new Date() };
   const tabs = {
     database: { transaction: (fn) => fn(trx) },
@@ -29,7 +29,8 @@ function fixture() {
   const catalog = { catalogForPricing: vi.fn().mockResolvedValue(catalogData) };
   const audit = { record: vi.fn() };
   const once = vi.fn(async (_trx, _identity, _payload, callback) => callback());
-  return { service: new TabOrderService({ tabs, orders, catalog, audit, once }), trx, tabs, orders, catalog, audit, once };
+  const release = { release: vi.fn() }; const outbox = { flush: vi.fn() }; const enqueue = vi.fn();
+  return { service: new TabOrderService({ tabs, orders, catalog, audit, once, release, outbox, enqueue }), trx, tabs, orders, catalog, audit, once, release, outbox, enqueue };
 }
 
 describe('pedidos de consumo local', () => {
@@ -47,7 +48,7 @@ describe('pedidos de consumo local', () => {
     expect(createOrderSchema.safeParse({ cliente: { nome: 'QA', telefone: '11999999999' }, tipo_entrega: 'CONSUMO_LOCAL', metodo_pagamento_id: '1', itens: [item] }).success).toBe(false);
   });
   it('lanca sem telefone ou pagamento e atualiza total sob lock', async () => {
-    const { service, tabs, orders, trx, catalog, audit, once } = fixture();
+    const { service, tabs, orders, trx, catalog, audit, once, release, outbox } = fixture();
     await expect(service.create('10', input, context)).resolves.toMatchObject({ pedido_id: '20', total_pedido: '48.00', total_comanda: '48.00', versao: 2 });
     expect(tabs.tab).toHaveBeenCalledWith('10', trx, true);
     expect(catalog.catalogForPricing).toHaveBeenCalledWith(['1'], null, trx);
@@ -55,6 +56,8 @@ describe('pedidos de consumo local', () => {
     expect(orders.insertItems).toHaveBeenCalledWith('20', expect.arrayContaining([expect.objectContaining({ subtotal: '48.00' })]), trx);
     expect(tabs.updateTab).toHaveBeenCalledWith(tab, { total: '48.00' }, trx);
     expect(audit.record).toHaveBeenCalledOnce();
+    expect(release.release).toHaveBeenCalledWith(trx, order, null);
+    expect(outbox.flush).toHaveBeenCalledOnce();
     expect(once.mock.calls[0][1].chave).toMatch(/^comandas\/pedidos\/9\/10\//);
   });
   it('retorna replay antes de validar versao e nao cria novo pedido', async () => {
