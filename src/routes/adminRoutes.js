@@ -20,11 +20,13 @@ import { additionalLinksSchema, additionalSchema, breadSchema, cancelOrderSchema
 import { androidPrintingController } from '../controllers/androidPrintingController.js';
 
 import { tabRoutes } from './tabRoutes.js';
+import { cashRoutes } from './cashRoutes.js';
 
 export const adminRoutes = Router();
 adminRoutes.use(requireAuth);
 adminRoutes.use((req, res, next) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : requireAllowedOrigin(req, res, (error) => error ? next(error) : requireCsrf(req, res, next)));
 adminRoutes.use(tabRoutes);
+adminRoutes.use(cashRoutes);
 adminRoutes.get('/pagamentos/infinitepay/configuracao', paymentResponseHeaders, requirePermission('infinitepay.visualizar'), asyncHandler(infinitepayController.configuration));
 adminRoutes.patch('/pagamentos/infinitepay/configuracao', paymentResponseHeaders, requirePermission('infinitepay.configurar'), validate(infinitepayConfigSchema), asyncHandler(infinitepayController.updateConfiguration));
 adminRoutes.get('/pagamentos', paymentResponseHeaders, requirePermission('pagamentos.listar'), validate(infinitepayListSchema, 'query'), asyncHandler(infinitepayController.list));
