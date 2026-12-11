@@ -2,6 +2,7 @@ import { AppError } from '../utils/AppError.js';
 
 export function isOperationallyReleased(order) {
   if (!order) return false;
+  if (order.comanda_id != null && order.status === 'CANCELADO') return false;
   if (order.fluxo_pagamento == null || order.fluxo_pagamento === 'TRADICIONAL') return true;
   return order.fluxo_pagamento === 'INFINITEPAY' && Boolean(order.liberado_operacionalmente_em && order.confirmacao_liberacao_id && order.status !== 'CANCELADO');
 }

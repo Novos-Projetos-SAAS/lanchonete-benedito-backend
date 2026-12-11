@@ -14,7 +14,8 @@ const context = { user: { id: '9' } };
 const tab = { id: '10', status: 'ABERTA', versao: 1, cliente_nome: null };
 const order = { id: '20', comanda_id: '10', status: 'PENDENTE', status_pagamento: 'PENDENTE', versao: 1 };
 function fixture() {
-  const trx = vi.fn(() => ({ where: () => ({ select: () => ({ forUpdate: vi.fn().mockResolvedValue([]) }) }) }));
+  const printJobs = vi.fn().mockResolvedValue([]);
+  const trx = vi.fn(() => ({ where: () => ({ select: () => ({ forUpdate: printJobs }) }) }));
   trx.fn = { now: () => new Date() };
   const tabs = {
     database: { transaction: (fn) => fn(trx) },
@@ -30,7 +31,7 @@ function fixture() {
   const audit = { record: vi.fn() };
   const once = vi.fn(async (_trx, _identity, _payload, callback) => callback());
   const release = { release: vi.fn() }; const outbox = { flush: vi.fn() }; const enqueue = vi.fn();
-  return { service: new TabOrderService({ tabs, orders, catalog, audit, once, release, outbox, enqueue }), trx, tabs, orders, catalog, audit, once, release, outbox, enqueue };
+  return { service: new TabOrderService({ tabs, orders, catalog, audit, once, release, outbox, enqueue }), trx, tabs, orders, catalog, audit, once, release, outbox, enqueue, printJobs };
 }
 
 describe('pedidos de consumo local', () => {
@@ -87,5 +88,30 @@ describe('pedidos de consumo local', () => {
     orders.detail.mockResolvedValue({ ...order, comanda_id: '11' });
     await expect(service.cancel('10', '20', { versao: 1, versao_pedido: 1, motivo: 'Desistencia' }, context)).rejects.toMatchObject({ code: 'TAB_ORDER_NOT_FOUND' });
     expect(orders.updateOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe('controle da producao e cancelamento operacional', () => {
+  it('avanca producao e registra evento dentro da transacao', async () => {
+    const { service, orders, trx, enqueue, outbox } = fixture();
+    orders.updateOrder.mockResolvedValue({ ...order, status: 'EM_PREPARO', versao: 2 });
+    await expect(service.changeStatus('10', '20', { versao: 1, versao_pedido: 1, status: 'EM_PREPARO' }, context)).resolves.toMatchObject({ status: 'EM_PREPARO', versao_pedido: 2 });
+    expect(enqueue).toHaveBeenCalledWith(trx, '20', 'atendimento_atualizado', 'pedido:20:producao:2', { comanda_id: '10' });
+    expect(outbox.flush).toHaveBeenCalledOnce();
+  });
+  it('bloqueia cancelamento com impressao ativa mesmo com cozinha ciente', async () => {
+    const { service, orders, printJobs } = fixture();
+    printJobs.mockResolvedValue([{ id: '30', status: 'EM_PROCESSAMENTO' }]);
+    await expect(service.cancel('10', '20', { versao: 1, versao_pedido: 1, motivo: 'QA', cozinha_ciente: true }, context)).rejects.toMatchObject({ code: 'TAB_ORDER_PRINT_PENDING' });
+    expect(orders.updateOrder).not.toHaveBeenCalled();
+  });
+  it('exige confirmacao quando ja houve impressao', async () => {
+    const { service, orders, printJobs, tabs } = fixture();
+    printJobs.mockResolvedValue([{ id: '30', status: 'CONCLUIDA' }]);
+    const input = { versao: 1, versao_pedido: 1, motivo: 'QA' };
+    await expect(service.cancel('10', '20', input, context)).rejects.toMatchObject({ code: 'TAB_ORDER_KITCHEN_ACK_REQUIRED' });
+    expect(orders.updateOrder).not.toHaveBeenCalled();
+    tabs.totalFromOrders.mockResolvedValue('0.00');
+    await expect(service.cancel('10', '20', { ...input, cozinha_ciente: true }, context)).resolves.toMatchObject({ status: 'CANCELADO', total_comanda: '0.00' });
   });
 });

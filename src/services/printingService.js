@@ -13,7 +13,8 @@ import { applyOperationalFilter, assertOperationalRelease } from '../payments/or
 export function filterOperationalPrintJobs(query, trx) {
   return query.where((eligible) => eligible
     .where((test) => test.where({ tipo: 'TESTE' }).whereNull('pedido_id'))
-    .orWhereExists(applyOperationalFilter(trx('pedidos').select(trx.raw('1')).whereRaw('pedidos.id = impressoes.pedido_id'))));
+    .orWhereExists(applyOperationalFilter(trx('pedidos').select(trx.raw('1')).whereRaw('pedidos.id = impressoes.pedido_id'))
+      .where((order) => order.whereNull('pedidos.comanda_id').orWhereNot('pedidos.status', 'CANCELADO'))));
 }
 
 export async function lockPrintOrder(trx, job, { skipLocked = false, requireRelease = true } = {}) {

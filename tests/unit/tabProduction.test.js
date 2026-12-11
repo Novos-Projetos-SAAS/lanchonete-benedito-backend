@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assertLocalTransition } from '../../src/services/tabOrderService.js';
 import { receiptLines } from '../../src/printing/receiptFormatter.js';
 import { canReadAttendance, canUseAdminSocket } from '../../src/realtime/socket.js';
+import { isOperationallyReleased } from '../../src/payments/orderPaymentPolicy.js';
 import { tabProductionSchema, tabOrderCancelSchema } from '../../src/validators/tabSchemas.js';
 
 describe('producao presencial', () => {
@@ -23,6 +24,11 @@ describe('producao presencial', () => {
     expect(text).toContain('LANCAMENTO - NAO E RECIBO');
     expect(text).not.toContain('Telefone:');
     expect(text).not.toContain('PAGO ONLINE');
+  });
+  it('bloqueia operacao de pedido local cancelado sem mudar a politica tradicional', () => {
+    expect(isOperationallyReleased({ comanda_id: '8', fluxo_pagamento: 'TRADICIONAL', status: 'CANCELADO' })).toBe(false);
+    expect(isOperationallyReleased({ comanda_id: '8', fluxo_pagamento: 'TRADICIONAL', status: 'PENDENTE' })).toBe(true);
+    expect(isOperationallyReleased({ fluxo_pagamento: 'TRADICIONAL', status: 'CANCELADO' })).toBe(true);
   });
   it('autoriza a sala de atendimento sem exigir leitura dos pedidos convencionais', () => {
     expect(canUseAdminSocket({ permissoes: ['mesas.listar'] })).toBe(true);
