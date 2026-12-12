@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { CashRepository } from '../../src/repositories/cashRepository.js';
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 
 let db;
@@ -10,11 +11,14 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
   it('captura recebimento e estorno uma vez, fecha com saldo conferido e preserva movimentos', async () => {
     const rollback = new Error('ROLLBACK_TEST_ONLY');
     await expect(db.transaction(async (trx) => {
-      const user = await trx('usuarios').where({ ativo: true }).first('id');
+      const user = await trx('usuarios').where({ ativo: true }).first('id', 'nome');
       const method = await trx('metodos_pagamento').where({ codigo: 'DINHEIRO' }).first();
       expect(await trx('caixas').where({ status: 'ABERTO' }).first()).toBeUndefined();
       const open = (executor) => executor('caixas').insert({ chave: randomUUID(), aberto_por: user.id, saldo_inicial: '100.00' }).returning('*');
       const [shift] = await open(trx);
+      const repo = new CashRepository(trx);
+      expect(await repo.shift(shift.id)).toMatchObject({ aberto_por_nome: user.nome, fechado_por_nome: null });
+      expect((await repo.shifts({ page: 1, limit: 20, status: 'ABERTO' })).items[0]).toMatchObject({ id: shift.id, aberto_por_nome: user.nome });
       await expect(trx.transaction(open)).rejects.toMatchObject({ code: '23505' });
       const createOrder = async () => (await trx('pedidos').insert({
         codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA', cliente_telefone: '11999999999',
@@ -43,6 +47,10 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
       });
       await expect(trx.transaction((sp) => close(sp, '109.00'))).rejects.toMatchObject({ code: '23514' });
       await close(trx, '110.00');
+      expect((await repo.summary(shift.id, trx)).caixa).toMatchObject({ aberto_por_nome: user.nome, fechado_por_nome: user.nome });
+      const movements = await repo.movements(shift.id, { page: 1, limit: 20 });
+      expect(movements.items.length).toBeGreaterThan(0);
+      expect(movements.items.every((row) => row.usuario_nome === user.nome)).toBe(true);
       await expect(trx.transaction((sp) => manual(sp, 'SUPRIMENTO', '1.00'))).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('caixa_movimentos').where({ caixa_id: shift.id }).delete())).rejects.toMatchObject({ code: '23514' });
       const outside = await createOrder();

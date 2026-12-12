@@ -5,14 +5,22 @@ export class CashRepository extends TabRepository {
   get database() { return this.db ?? getDb(); }
   lock(trx) { return trx.raw('SELECT public.fn_caixa_lock()'); }
   current(trx = this.database) { return trx('caixas').where({ status: 'ABERTO' }).first(); }
-  shift(id, trx = this.database) { return trx('caixas').where({ id }).first(); }
+  shiftQuery(db) {
+    return db('caixas as c')
+      .leftJoin('usuarios as a', 'a.id', 'c.aberto_por')
+      .leftJoin('usuarios as f', 'f.id', 'c.fechado_por')
+      .select('c.*', 'a.nome as aberto_por_nome', 'f.nome as fechado_por_nome');
+  }
+  shift(id, trx = this.database) { return this.shiftQuery(trx).where('c.id', id).first(); }
   shifts(filters) {
-    const query = this.database('caixas');
-    if (filters.status) query.where({ status: filters.status });
-    return this.paginate(query, filters, [{ column: 'id', order: 'desc' }]);
+    const query = this.shiftQuery(this.database);
+    if (filters.status) query.where('c.status', filters.status);
+    return this.paginate(query, filters, [{ column: 'c.id', order: 'desc' }]);
   }
   movements(id, filters) {
-    return this.paginate(this.database('caixa_movimentos').where({ caixa_id: id }), filters, [{ column: 'id', order: 'desc' }]);
+    const query = this.database('caixa_movimentos as m').leftJoin('usuarios as u', 'u.id', 'm.usuario_id')
+      .where('m.caixa_id', id).select('m.*', 'u.nome as usuario_nome');
+    return this.paginate(query, filters, [{ column: 'm.id', order: 'desc' }]);
   }
   async summary(id, trx) {
     const shift = await this.shift(id, trx);
