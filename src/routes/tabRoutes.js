@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { tabPaymentController } from '../controllers/tabPaymentController.js';
-import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema } from '../validators/tabSchemas.js';
+import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema, tabRefundSchema } from '../validators/tabSchemas.js';
 import { tabOrderController } from '../controllers/tabOrderController.js';
 import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema, tabItemCancelSchema, tabKitchenSchema, tabProductionSchema } from '../validators/tabSchemas.js';
 import { tabController } from '../controllers/tabController.js';
@@ -38,3 +38,5 @@ tabRoutes.get('/comandas/:id/extrato', permission('comandas.listar'), params, as
 tabRoutes.post('/comandas/:id/solicitar-pagamento', permission('comandas.fechar'), params, validate(tabRequestBillSchema), asyncHandler(tabPaymentController.request));
 tabRoutes.post('/comandas/:id/reabrir', permission('comandas.fechar'), params, validate(tabReopenSchema), asyncHandler(tabPaymentController.reopen));
 tabRoutes.post('/comandas/:id/fechar', permission('comandas.fechar'), params, validate(tabCloseSchema), asyncHandler(tabPaymentController.close));
+
+tabRoutes.post('/comandas/:id/estornar', permission('comandas.fechar'), permission('caixa.movimentar'), params, validate(tabRefundSchema), asyncHandler(tabPaymentController.refund));

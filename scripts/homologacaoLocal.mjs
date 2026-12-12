@@ -44,7 +44,7 @@ async function main() {
     stage = 'integracoes';
     const { rows: [settings] } = await client.query('SELECT ativo, pix_habilitado, credito_habilitado FROM public.infinitepay_configuracoes WHERE id=1');
     if (!settings || settings.ativo || settings.pix_habilitado || settings.credito_habilitado) throw new HomologacaoError('InfinitePay deve permanecer desativada na homologacao.');
-    console.log('Banco de homologacao confirmado; TLS, 17 migrations e 11 seeds verificados.');
+    console.log('Banco de homologacao confirmado; TLS, ' + BASELINE_MIGRATIONS.length + ' migrations e ' + descriptors.length + ' seeds verificados.');
     if (check) return;
     if (reset) {
       stage = 'senha do administrador';

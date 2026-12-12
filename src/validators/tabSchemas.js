@@ -39,3 +39,5 @@ export const tabCloseSchema = z.object({
 }).strict();
 
 export const tabItemCancelSchema = z.object({ versao: version, versao_pedido: version, item_id: id, quantidade: z.number().int().min(1).max(50), motivo: text(500) }).strict();
+
+export const tabRefundSchema = z.object({ chave: z.uuidv4(), versao: version, motivo: text(500), devolucao_confirmada: z.literal(true) }).strict();

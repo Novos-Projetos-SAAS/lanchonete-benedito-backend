@@ -1,5 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { TabRepository } from '../../src/repositories/tabRepository.js';
+import { TabPaymentService } from '../../src/services/tabPaymentService.js';
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 
 let db;
@@ -39,6 +41,18 @@ describe.skipIf(!enabled)('fechamento financeiro em banco isolado', () => {
       await expect(trx.transaction((sp) => sp('comandas_pagamentos').where({ comanda_id: tab.id }).delete())).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('comandas').where({ id: tab.id }).update({ status: 'ABERTA', fechado_em: null, fechado_por_usuario_id: null }))).rejects.toMatchObject({ code: '23514' });
       await trx('comandas').insert(base);
+      const [cashShift] = await trx('caixas').insert({ chave: randomUUID(), saldo_inicial: '100.00', aberto_por: user.id }).returning('id');
+      const service = new TabPaymentService({ tabs: new TabRepository(trx), audit: { record: async () => {} } });
+      const current = await trx('comandas').where({ id: tab.id }).first();
+      const input = { chave: randomUUID(), versao: current.versao, motivo: 'QA estorno', devolucao_confirmada: true };
+      const receipt = await service.refund(String(tab.id), input, { user });
+      expect(receipt.estorno).toMatchObject({ total: '115.01', caixa_id: cashShift.id });
+      expect((await service.refund(String(tab.id), input, { user })).estorno).toEqual(receipt.estorno);
+      await expect(service.refund(String(tab.id), { ...input, chave: randomUUID() }, { user })).rejects.toMatchObject({ code: 'TAB_ALREADY_REFUNDED' });
+      const refunds = await trx('caixa_movimentos').where({ caixa_id: cashShift.id, tipo: 'ESTORNO' }).orderBy('id');
+      expect(refunds.map(row => row.valor)).toEqual(['50.01', '65.00']);
+      expect(await trx('comandas').where({ id: tab.id }).first()).toMatchObject({ status: 'PAGA', total: '115.01' });
+      await expect(trx.transaction(sp => sp('comandas_estornos').where({ comanda_id: tab.id }).delete())).rejects.toMatchObject({ code: '23514' });
       throw rollback;
     })).rejects.toBe(rollback);
   });

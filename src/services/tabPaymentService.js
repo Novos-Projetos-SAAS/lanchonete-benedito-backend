@@ -65,7 +65,8 @@ export class TabPaymentService {
     const closing = await trx('comandas_fechamentos').where({ comanda_id: id }).first('comanda_id', 'usuario_id', 'total', 'mesa_numero_snapshot', 'recebido_em');
     if (!closing) return null;
     const pagamentos = await trx('comandas_pagamentos').where({ comanda_id: id }).orderBy('id').select('id', 'metodo_pagamento_id', 'metodo_codigo_snapshot', 'metodo_nome_snapshot', 'valor', 'valor_entregue', 'troco');
-    return { ...closing, pagamentos };
+    const estorno = await trx('comandas_estornos').where({ comanda_id: id }).first('caixa_id', 'usuario_id', 'total', 'motivo', 'estornado_em');
+    return { ...closing, pagamentos, estorno: estorno ?? null };
   }
 
   close(id, input, context) {
@@ -90,6 +91,32 @@ export class TabPaymentService {
       const updated = await this.tabs.updateTab(tab, { status: 'PAGA', fechado_por_usuario_id: context.user.id, fechado_em: trx.fn.now() }, trx);
       if (!updated) throw new AppError('Comanda alterada.', 409, 'TAB_VERSION_CONFLICT');
       await this.audit.record(trx, context, 'comanda', id, 'FECHAR', { total: tab.total, pagamentos: rows.map(({ metodo_codigo_snapshot, valor, troco }) => ({ metodo_codigo_snapshot, valor, troco })) });
+      return this.receipt(id, trx);
+    });
+  }
+
+  refund(id, input, context) {
+    return this.tabs.database.transaction(async trx => {
+      const tab = await this.tabs.tab(id, trx, true);
+      if (!tab) throw new AppError('Comanda nao encontrada.', 404, 'TAB_NOT_FOUND');
+      const prior = await trx('comandas_estornos').where({ comanda_id: id }).first();
+      if (prior) {
+        if (prior.chave === input.chave && String(prior.usuario_id) === String(context.user.id) && prior.motivo === input.motivo) return this.receipt(id, trx);
+        throw new AppError('Comanda ja estornada. Consulte o comprovante.', 409, 'TAB_ALREADY_REFUNDED');
+      }
+      requireTab(tab, input.versao, 'PAGA');
+      await trx.raw('SELECT public.fn_caixa_lock()');
+      const cash = await trx('caixas').where({ status: 'ABERTO' }).first('id');
+      if (!cash) throw new AppError('Abra um caixa para registrar o estorno.', 409, 'TAB_REFUND_CASH_REQUIRED');
+      try {
+        await trx('comandas_estornos').insert({ comanda_id: id, chave: input.chave, caixa_id: cash.id, usuario_id: context.user.id, total: tab.total, motivo: input.motivo });
+      } catch (error) {
+        if (error.code === '23505') throw new AppError('Estorno ja registrado ou chave utilizada.', 409, 'TAB_ALREADY_REFUNDED');
+        if (error.code === '23514' && error.message.includes('COMANDA_ESTORNO_SALDO_INSUFICIENTE')) throw new AppError('Dinheiro esperado insuficiente para o estorno.', 409, 'CASH_INSUFFICIENT');
+        if (error.code === '23514' && error.message.includes('COMANDA_ESTORNO_SEM_RECEBIMENTO')) throw new AppError('Recebimento historico nao conciliado; revise antes do estorno.', 409, 'TAB_REFUND_NO_RECEIPT');
+        throw error;
+      }
+      await this.audit.record(trx, context, 'comanda', id, 'ESTORNAR', { total: tab.total, caixa_id: cash.id, motivo: input.motivo });
       return this.receipt(id, trx);
     });
   }

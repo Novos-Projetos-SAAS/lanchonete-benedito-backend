@@ -7,6 +7,7 @@ export const tabPaymentController = {
   async request(req, res) { const data = await tabPaymentService.request(req.params.id, req.body, requestAuditContext(req)); signal(); return success(res, data); },
   async reopen(req, res) { const data = await tabPaymentService.reopen(req.params.id, req.body, requestAuditContext(req)); signal(); return success(res, data); },
   async close(req, res) { const data = await tabPaymentService.close(req.params.id, req.body, requestAuditContext(req)); signal(); return success(res, data); },
+  async refund(req, res) { const data = await tabPaymentService.refund(req.params.id, req.body, requestAuditContext(req)); signal(); return success(res, data); },
   async statement(req, res) { return success(res, await tabPaymentService.statement(req.params.id)); },
   async methods(_req, res) { return success(res, await tabPaymentService.methods()); },
 };

@@ -49,11 +49,11 @@ export class TabRepository {
   }
 
   detail(id, trx = this.database) {
-    return trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').where('c.id', id).first('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome');
+    return trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').leftJoin('comandas_estornos as e', 'e.comanda_id', 'c.id').where('c.id', id).first('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome', 'e.estornado_em');
   }
 
   listTabs(filters) {
-    const query = this.database('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').select('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome');
+    const query = this.database('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').leftJoin('comandas_estornos as e', 'e.comanda_id', 'c.id').select('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome', 'e.estornado_em');
     if (filters.status) query.where('c.status', filters.status);
     if (filters.mesa_id) query.where('c.mesa_id', filters.mesa_id);
     return this.paginate(query, filters, [{ column: 'c.aberto_em', order: 'desc' }, { column: 'c.id', order: 'desc' }]);
