@@ -1,0 +1,14 @@
+# Homologação local — Benedito
+
+Use Node.js 22, branch feat/comandas e o projeto Neon benedito-lanchonete-test (conta Matheus). Não altere Render, Vercel ou o .env de produção.
+
+1. Execute `npm ci`.
+2. No Neon, selecione o projeto de testes, branch production, database neondb, role neondb_owner. Copie a connection string **direta**, com pooling desativado.
+3. Crie na raiz do backend o arquivo ignorado pelo Git `.env.homologacao` com somente `DATABASE_URL=...`. Não compartilhe esse valor.
+4. Execute `npm run homologacao:senha` uma vez. O comando verifica o destino, substitui a senha do administrador de teste por uma aleatória, revoga sessões e a exibe somente no terminal. Guarde-a num gerenciador de senhas.
+5. Execute `npm run homologacao`. A API fica em http://127.0.0.1:3333, com credenciais e integrações externas isoladas, CORS para http://127.0.0.1:3000, JWT novo a cada inicialização.
+6. No frontend (mesma branch), execute `npm ci` e `npm run homologacao`. Abra http://127.0.0.1:3000/admin.
+
+Não execute db:deploy, db:seed ou db:rollback nesse banco já preparado. O inicializador verifica a identidade do projeto/branch/database, TLS autorizado e histórico de migrations e seeds, sem aplicar novas migrations. Se o histórico divergir, interrompa e investigue.
+
+O acesso de outros dispositivos e impressora real requer preparação separada. Não exponha a API local na internet.
