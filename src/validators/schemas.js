@@ -43,6 +43,7 @@ const addressSchema = z.object({
 
 export const orderItemSchema = z.object({
     produto_id: id,
+    segundo_sabor_id: id.optional(),
     tipo_pao_id: id.optional().nullable(),
     quantidade: z.coerce.number().int().min(1).max(50),
     adicionais: z.array(z.object({ adicional_id: id, quantidade: z.coerce.number().int().min(1).max(20) }).strict()).max(30).default([]),

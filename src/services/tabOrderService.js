@@ -2,7 +2,7 @@ import { TabRepository } from '../repositories/tabRepository.js';
 import { OrderRepository } from '../repositories/orderRepository.js';
 import { CatalogRepository } from '../repositories/catalogRepository.js';
 import { tabService, assertMutableTab } from './tabService.js';
-import { priceItems } from './orderPricingService.js';
+import { priceItems, pricingProductIds } from './orderPricingService.js';
 import { createOnce } from './orderAttempt.js';
 import { sha256, trackingCode } from '../utils/crypto.js';
 import { addCents, centsToDecimal, decimalToCents, multiplyCents } from '../utils/money.js';
@@ -51,7 +51,7 @@ export class TabOrderService {
     const result = await this.tabs.database.transaction((trx) => this.once(trx, identity, { versao, ...payload }, async () => {
       const tab = await this.tabs.tab(id, trx, true);
       assertMutableTab(tab, versao);
-      const productIds = [...new Set(payload.itens.map((item) => item.produto_id))];
+      const productIds = pricingProductIds(payload.itens);
       const catalog = await this.catalog.catalogForPricing(productIds, null, trx);
       const priced = priceItems(payload.itens, catalog);
       const total = centsToDecimal(priced.subtotalCents);
@@ -114,6 +114,7 @@ export class TabOrderService {
         if (!quantity) return [];
         return [{
           produto_id: item.produto_id, produto_nome_snapshot: item.produto_nome_snapshot,
+          segundo_sabor_id: item.segundo_sabor_id, segundo_sabor_nome_snapshot: item.segundo_sabor_nome_snapshot,
           categoria_nome_snapshot: item.categoria_nome_snapshot, tipo_produto_snapshot: item.tipo_produto_snapshot,
           quantidade: quantity, preco_base_snapshot: item.preco_base_snapshot,
           preco_unitario: item.preco_unitario, subtotal: centsToDecimal(multiplyCents(decimalToCents(item.preco_unitario), quantity)),

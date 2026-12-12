@@ -3,6 +3,14 @@ import { addCents, centsToDecimal, decimalToCents, multiplyCents } from '../util
 import { normalizeText } from '../utils/sanitize.js';
 
 const sameId = (left, right) => String(left) === String(right);
+const available = (product) => product?.ativo && product.disponivel_hoje && !product.deletado_em
+  && product.categoria_ativa && !product.categoria_deletada_em && product.preco_base != null;
+
+export function pricingProductIds(items) {
+  return [...new Set(items.flatMap(({ produto_id, segundo_sabor_id }) =>
+    segundo_sabor_id ? [produto_id, segundo_sabor_id] : [produto_id],
+  ))];
+}
 
 export function normalizePhone(value) {
   const digits = String(value).replace(/\D/g, '');
@@ -45,8 +53,15 @@ export function priceOrder(input, catalog, storeConfig) {
 export function priceItems(itens, catalog) {
   const snapshots = itens.map((requested) => {
     const product = catalog.products.find((item) => sameId(item.id, requested.produto_id));
-    if (!product || !product.ativo || !product.disponivel_hoje || product.deletado_em || !product.categoria_ativa || product.categoria_deletada_em || product.preco_base == null) {
+    if (!available(product)) {
       throw new AppError(`Produto ${requested.produto_id} indisponivel.`, 422, 'PRODUCT_UNAVAILABLE');
+    }
+    const secondFlavor = requested.segundo_sabor_id
+      ? catalog.products.find((item) => sameId(item.id, requested.segundo_sabor_id))
+      : null;
+    if (requested.segundo_sabor_id && (!available(secondFlavor) || product.tipo !== 'PIZZA' || secondFlavor.tipo !== 'PIZZA'
+      || sameId(product.id, secondFlavor.id) || !sameId(product.categoria_id, secondFlavor.categoria_id))) {
+      throw new AppError('Escolha outro sabor de pizza disponível da mesma categoria.', 422, 'INVALID_PIZZA_FLAVOR');
     }
     const breads = (catalog.breads ?? []).filter((item) => sameId(item.produto_id, product.id) && item.ativo && item.vinculo_ativo && item.acrescimo != null);
     const bread = breads.find((item) => sameId(item.id, requested.tipo_pao_id));
@@ -72,13 +87,17 @@ export function priceItems(itens, catalog) {
         centsPerProduct: multiplyCents(unitCents, requestedExtra.quantidade),
       };
     });
-    const baseCents = decimalToCents(product.preco_base, 'preco do produto');
+    const firstPrice = decimalToCents(product.preco_base, 'preco do produto');
+    const baseCents = secondFlavor
+      ? Math.round((firstPrice + decimalToCents(secondFlavor.preco_base, 'preco do segundo sabor')) / 2)
+      : firstPrice;
     const breadCents = bread ? decimalToCents(bread.acrescimo, 'acréscimo do pão') : 0;
     const unitCents = addCents(baseCents, breadCents, ...extras.map((extra) => extra.centsPerProduct));
     const subtotalCents = multiplyCents(unitCents, requested.quantidade);
     return {
       produto_id: product.id,
       produto_nome_snapshot: product.nome,
+      ...(secondFlavor && { segundo_sabor_id: secondFlavor.id, segundo_sabor_nome_snapshot: secondFlavor.nome }),
       categoria_nome_snapshot: product.categoria_nome,
       tipo_produto_snapshot: product.tipo,
       quantidade: requested.quantidade,

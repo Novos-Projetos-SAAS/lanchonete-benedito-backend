@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TabOrderService } from '../../src/services/tabOrderService.js';
-import { priceItems, priceOrder } from '../../src/services/orderPricingService.js';
+import { priceItems, priceOrder, pricingProductIds } from '../../src/services/orderPricingService.js';
+import { receiptLines } from '../../src/printing/receiptFormatter.js';
 import { createOrderSchema } from '../../src/validators/schemas.js';
 import { tabOrderSchema } from '../../src/validators/tabSchemas.js';
 
@@ -35,6 +36,35 @@ function fixture() {
 }
 
 describe('pedidos de consumo local', () => {
+  it('lanca uma pizza meio a meio com preco proporcional e os dois sabores no comprovante', async () => {
+    const { service, orders, catalog, trx } = fixture();
+    const first = { ...product, id: '10', nome: 'Frango com Catupiry', tipo: 'PIZZA', categoria_id: '2', categoria_nome: 'Pizzas', preco_base: '79.99' };
+    const second = { ...first, id: '11', nome: 'Moda da Casa', preco_base: '95.99' };
+    const pizza = { produto_id: first.id, segundo_sabor_id: second.id, quantidade: 1, adicionais: [] };
+    catalog.catalogForPricing.mockResolvedValue({ ...catalogData, products: [first, second] });
+    await service.create(tab.id, tabOrderSchema.parse({ ...input, itens: [pizza] }), context);
+    expect(catalog.catalogForPricing).toHaveBeenCalledWith([first.id, second.id], null, trx);
+    const saved = orders.insertItems.mock.calls[0][1];
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ produto_id: '10', segundo_sabor_id: '11', segundo_sabor_nome_snapshot: 'Moda da Casa', quantidade: 1, subtotal: '87.99' });
+    const ticket = receiptLines({ ...order, itens: saved }, { columns: 64 }).join(' ');
+    expect(ticket).toContain('Meia Frango com Catupiry + meia Moda da Casa');
+  });
+
+  it('mantem a pizza inteira e rejeita combinacoes invalidas ou indisponiveis', () => {
+    const first = { ...product, id: '10', tipo: 'PIZZA', categoria_id: '2', preco_base: '79.99' };
+    const second = { ...first, id: '11', preco_base: '80.00' };
+    const pizza = { produto_id: '10', quantidade: 2, adicionais: [] };
+    const catalog = { ...catalogData, products: [first, second] };
+    expect(priceItems([pizza], catalog).subtotalCents).toBe(15998);
+    expect(priceItems([{ ...pizza, segundo_sabor_id: '11' }], catalog).subtotalCents).toBe(16000);
+    expect(pricingProductIds([{ ...pizza, segundo_sabor_id: '11' }, pizza])).toEqual(['10', '11']);
+    expect(() => priceItems([{ ...pizza, segundo_sabor_id: '10' }], catalog)).toThrow(expect.objectContaining({ code: 'INVALID_PIZZA_FLAVOR' }));
+    for (const patch of [{ tipo: 'LANCHE' }, { categoria_id: '3' }, { disponivel_hoje: false }]) {
+      expect(() => priceItems([{ ...pizza, segundo_sabor_id: '11' }], { ...catalog, products: [first, { ...second, ...patch }] }))
+        .toThrow(expect.objectContaining({ code: 'INVALID_PIZZA_FLAVOR' }));
+    }
+  });
   it('compartilha precificacao, preserva snapshots e calcula adicionais por unidade', () => {
     const priced = priceItems([item], catalogData);
     expect(priced.subtotalCents).toBe(4800);

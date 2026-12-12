@@ -8,7 +8,7 @@ import { orderReleaseService } from './orderReleaseService.js';
 import { domainOutboxService } from './domainOutboxService.js';
 import { assertOperationalRelease, assertTraditionalPayment, deriveOnlinePolicy, isOperationallyReleased } from '../payments/orderPaymentPolicy.js';
 import { storeService } from './storeService.js';
-import { priceOrder, normalizePhone } from './orderPricingService.js';
+import { priceOrder, normalizePhone, pricingProductIds } from './orderPricingService.js';
 import { AppError } from '../utils/AppError.js';
 import { trackingCode } from '../utils/crypto.js';
 import { normalizeText } from '../utils/sanitize.js';
@@ -83,7 +83,7 @@ export class OrderService {
   async persist(trx, input, channel, userId, context) {
     const operational = await storeService.status({ trx, lock: true });
     assertStoreAccepting(operational, channel);
-    const productIds = [...new Set(input.itens.map((item) => item.produto_id))];
+    const productIds = pricingProductIds(input.itens);
     const catalog = await this.catalog.catalogForPricing(productIds, input.metodo_pagamento_id, trx);
     const priced = priceOrder(input, catalog, operational.config);
     const paymentConfig = channel === 'WEB' ? await this.payments.configuration(trx) : null;
@@ -191,7 +191,7 @@ export class OrderService {
       endereco: order.tipo_entrega === 'ENTREGA' ? { logradouro: order.endereco_logradouro, numero: order.endereco_numero, sem_numero: order.endereco_sem_numero, bairro: order.endereco_bairro, cidade: order.endereco_cidade, uf: order.endereco_uf, complemento: order.endereco_complemento, referencia: order.endereco_referencia } : null,
       metodo_pagamento_id: order.metodo_pagamento_id, precisa_troco: order.precisa_troco, troco_para: order.troco_para,
       observacoes: order.observacoes,
-      itens: order.itens.map((item) => ({ produto_id: item.produto_id, tipo_pao_id: item.tipo_pao_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
+      itens: order.itens.map((item) => ({ produto_id: item.produto_id, segundo_sabor_id: item.segundo_sabor_id ?? undefined, tipo_pao_id: item.tipo_pao_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
     };
   }
 
@@ -213,7 +213,7 @@ export class OrderService {
       }
       const input = { ...this.reconstructInput(current), ...patch };
       delete input.versao;
-      const catalog = await this.catalog.catalogForPricing([...new Set(input.itens.map((item) => item.produto_id))], input.metodo_pagamento_id, trx);
+      const catalog = await this.catalog.catalogForPricing(pricingProductIds(input.itens), input.metodo_pagamento_id, trx);
       const config = await this.store.config(trx);
       const priced = priceOrder(input, catalog, config);
       const orderData = this.orderData(input, priced, current.canal_pedido, current.criado_por_usuario_id);

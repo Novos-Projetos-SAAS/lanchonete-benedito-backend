@@ -24,6 +24,7 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  ...['segundo_sabor_id', 'segundo_sabor_nome_snapshot'].map((column) => ({ migration: 19, table: 'itens_pedido', column })),
   ...['comanda_id', 'chave', 'caixa_id', 'usuario_id', 'total', 'motivo', 'estornado_em'].map(column => ({ migration: 18, table: 'comandas_estornos', column })),
   { migration: 17, table: 'pedidos', column: 'comanda_lancamento_xid' },
   ...['status', 'saldo_inicial', 'dinheiro_esperado', 'dinheiro_contado', 'diferenca'].map((column) => ({ migration: 16, table: 'caixas', column })),
@@ -53,6 +54,7 @@ const SCHEMA_COLUMNS = Object.freeze([
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
+  { migration: 19, name: 'itens_pedido_segundo_sabor_idx' },
   ...['caixas_um_aberto_idx', 'caixa_movimentos_caixa_idx', 'caixa_movimentos_data_idx'].map((name) => ({ migration: 16, name })),
   { migration: 15, name: 'comandas_fechamentos_recebido_idx' },
   { migration: 14, name: 'pedidos_cozinha_local_idx' },

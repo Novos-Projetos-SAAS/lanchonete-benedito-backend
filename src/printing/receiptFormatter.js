@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
 import { STORE_NAME } from '../config/brand.js';
 import { escapeHtml } from '../utils/sanitize.js';
+import { orderItemName } from '../utils/orderItemName.js';
 
 // eslint-disable-next-line no-control-regex
 const clean = (value) => String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -56,7 +57,7 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
   lines.push(separator);
   for (const item of order.itens ?? []) {
     const category = clean(item.categoria_nome_snapshot) || clean(item.tipo_produto_snapshot);
-    const product = clean(item.produto_nome_snapshot);
+    const product = clean(orderItemName(item));
     // A categoria precisa acompanhar o nome na mesma entrada da comanda:
     // nomes como "Calabresa" se repetem em pastéis e pizzas.
     const itemLabel = category ? `${category} - ${product}` : product;

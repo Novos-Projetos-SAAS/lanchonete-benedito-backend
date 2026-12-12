@@ -2,12 +2,13 @@ import PDFDocument from 'pdfkit';
 import { DateTime } from 'luxon';
 import { STORE_NAME } from '../config/brand.js';
 import { AppError } from '../utils/AppError.js';
+import { orderItemName } from '../utils/orderItemName.js';
 
 const money = value => value == null ? '-' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value));
 const time = value => value == null ? '-' : DateTime.fromJSDate(new Date(value), { zone: 'America/Sao_Paulo' }).toFormat('dd/MM/yyyy HH:mm');
 const itemLabel = item => {
   const category = String(item.categoria_nome_snapshot ?? '').trim() || String(item.tipo_produto_snapshot ?? '').trim();
-  const name = String(item.produto_nome_snapshot ?? '').trim();
+  const name = orderItemName(item);
   return category ? category + ' - ' + name : name;
 };
 const separator = '----------------------------';

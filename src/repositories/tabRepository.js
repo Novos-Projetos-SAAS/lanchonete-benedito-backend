@@ -94,7 +94,7 @@ export class TabRepository {
     if (filters.status) query.where('p.status', filters.status);
     const result = await this.paginate(query, filters, [{ column: 'p.criado_em', order: 'asc' }, { column: 'p.id', order: 'asc' }]);
     if (!result.items.length) return result;
-    const items = await db('itens_pedido').whereIn('pedido_id', result.items.map((row) => row.id)).select('id', 'pedido_id', 'produto_nome_snapshot', 'categoria_nome_snapshot', 'tipo_produto_snapshot', 'tipo_pao_nome_snapshot', 'quantidade', 'observacoes').orderBy('id');
+    const items = await db('itens_pedido').whereIn('pedido_id', result.items.map((row) => row.id)).select('id', 'pedido_id', 'produto_nome_snapshot', 'segundo_sabor_nome_snapshot', 'categoria_nome_snapshot', 'tipo_produto_snapshot', 'tipo_pao_nome_snapshot', 'quantidade', 'observacoes').orderBy('id');
     const extras = items.length ? await db('itens_pedido_adicionais').whereIn('item_pedido_id', items.map((row) => row.id)).select('id', 'item_pedido_id', 'nome_snapshot', 'quantidade_por_unidade').orderBy('id') : [];
     return { ...result, items: result.items.map((row) => ({ ...row, itens: items.filter((item) => String(item.pedido_id) === String(row.id)).map((item) => ({ ...item, adicionais: extras.filter((extra) => String(extra.item_pedido_id) === String(item.id)) })) })) };
   }
