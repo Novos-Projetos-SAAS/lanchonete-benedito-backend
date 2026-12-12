@@ -18,8 +18,14 @@ export class CashRepository extends TabRepository {
     return this.paginate(query, filters, [{ column: 'c.id', order: 'desc' }]);
   }
   movements(id, filters) {
-    const query = this.database('caixa_movimentos as m').leftJoin('usuarios as u', 'u.id', 'm.usuario_id')
-      .where('m.caixa_id', id).select('m.*', 'u.nome as usuario_nome');
+    const db = this.database;
+    // O valor do movimento é imutável. Só detalhar o pedido se os valores
+    // registrados conferem e o pedido não pode mais ser editado pelo sistema.
+    const reconciled = "p.status_pagamento IN ('PAGO', 'ESTORNADO') AND p.total = m.valor AND p.subtotal + p.taxa_entrega - p.desconto = m.valor";
+    const query = db('caixa_movimentos as m').leftJoin('usuarios as u', 'u.id', 'm.usuario_id')
+      .leftJoin('pedidos as p', 'p.id', 'm.pedido_id')
+      .where('m.caixa_id', id).select('m.*', 'u.nome as usuario_nome',
+        ...['subtotal', 'taxa_entrega', 'desconto'].map(column => db.raw(`CASE WHEN ${reconciled} THEN p.?? ELSE NULL END AS ??`, [column, 'pedido_' + column])));
     return this.paginate(query, filters, [{ column: 'm.id', order: 'desc' }]);
   }
   async summary(id, trx) {

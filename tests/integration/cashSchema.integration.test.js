@@ -79,6 +79,8 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
       const movements = await repo.movements(shift.id, { page: 1, limit: 20 });
       expect(movements.items.length).toBeGreaterThan(0);
       expect(movements.items.every((row) => row.usuario_nome === user.nome)).toBe(true);
+      expect(movements.items.find(row => row.tipo === 'RECEBIMENTO')).toMatchObject({ pedido_subtotal: '35.50', pedido_taxa_entrega: '0.00', pedido_desconto: '0.00' });
+      expect(movements.items.find(row => row.tipo === 'SANGRIA')).toMatchObject({ pedido_subtotal: null, pedido_taxa_entrega: null, pedido_desconto: null });
       await expect(trx.transaction((sp) => manual(sp, 'SUPRIMENTO', '1.00'))).rejects.toMatchObject({ code: '23514' });
       await expect(trx.transaction((sp) => sp('caixa_movimentos').where({ caixa_id: shift.id }).delete())).rejects.toMatchObject({ code: '23514' });
       const outside = await createOrder();
