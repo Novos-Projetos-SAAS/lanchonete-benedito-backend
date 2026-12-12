@@ -1,10 +1,23 @@
 /* global URL */
 import dotenv from 'dotenv';
+import { inspectSeedHistory } from '../src/database/testIntegrity.js';
 
 const HOST = 'ep-rapid-heart-b6j98wfb.c-2.sa-east-1.aws.neon.tech';
 const POOLER = HOST.replace('.c-2', '-pooler.c-2');
 
 export class HomologacaoError extends Error {}
+
+export function pendingHomologacaoSeed(descriptors, applied) {
+  let pending;
+  try {
+    ({ pending } = inspectSeedHistory(applied, descriptors));
+  } catch (error) {
+    throw new HomologacaoError('Historico de seeds divergente.', { cause: error });
+  }
+  if (!pending.length) return null;
+  if (pending.length === 1 && pending[0] === '012_garcom.js') return descriptors.at(-1);
+  throw new HomologacaoError('Historico de seeds incompleto. A homologacao aceita somente o seed do Garcom como pendente.');
+}
 
 export function resolveHomologacaoUrl(envFile) {
   const values = dotenv.parse(envFile);

@@ -1,6 +1,7 @@
 import { getDb } from '../database/connection.js';
 
 export const ACTIVE_TAB_STATUSES = Object.freeze(['ABERTA', 'AGUARDANDO_PAGAMENTO']);
+const matchText = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 export class TabRepository {
   constructor(db) { this.db = db; }
@@ -40,6 +41,10 @@ export class TabRepository {
     if (filters.situacao === 'LIVRE') query.where('m.ativo', true).whereNull('c.id');
     if (filters.situacao === 'OCUPADA') query.where('m.ativo', true).where('c.status', 'ABERTA');
     if (filters.situacao === 'FECHANDO') query.where('m.ativo', true).where('c.status', 'AGUARDANDO_PAGAMENTO');
+    if (filters.busca) {
+      const pattern = matchText(filters.busca);
+      query.where((search) => search.whereILike('m.numero', pattern).orWhereILike('m.nome', pattern));
+    }
     return this.paginate(query, filters, [{ column: 'm.numero', order: 'asc' }, { column: 'm.id', order: 'asc' }]);
   }
 
@@ -56,6 +61,14 @@ export class TabRepository {
     const query = this.database('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').leftJoin('comandas_estornos as e', 'e.comanda_id', 'c.id').select('c.*', 'm.numero as mesa_numero', 'm.nome as mesa_nome', 'e.estornado_em');
     if (filters.status) query.where('c.status', filters.status);
     if (filters.mesa_id) query.where('c.mesa_id', filters.mesa_id);
+    if (filters.busca) {
+      const pattern = matchText(filters.busca);
+      const id = /^#?([1-9]\d{0,18})$/.exec(filters.busca)?.[1];
+      query.where((search) => {
+        search.whereILike('m.numero', pattern);
+        if (id) search.orWhereRaw('c.id::text = ?', [id]);
+      });
+    }
     return this.paginate(query, filters, [{ column: 'c.aberto_em', order: 'desc' }, { column: 'c.id', order: 'desc' }]);
   }
 

@@ -30,7 +30,8 @@
     "homologacao": "node scripts/homologacaoLocal.mjs",
     "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin",
     "homologacao:check": "node scripts/homologacaoLocal.mjs --check",
-    "homologacao:migrate": "node scripts/homologacaoLocal.mjs --migrate"
+    "homologacao:migrate": "node scripts/homologacaoLocal.mjs --migrate",
+    "homologacao:seed-garcom": "node scripts/homologacaoLocal.mjs --seed-garcom"
   },
   "overrides": {
     "minimatch": "^11.0.8",

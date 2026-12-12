@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { tabPaymentController } from '../controllers/tabPaymentController.js';
 import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema, tabRefundSchema } from '../validators/tabSchemas.js';
 import { tabOrderController } from '../controllers/tabOrderController.js';
-import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema, tabItemCancelSchema, tabKitchenSchema, tabProductionSchema } from '../validators/tabSchemas.js';
+import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema, tabItemCancelSchema, tabKitchenSchema, tabProductionSchema, tabDeliverySchema } from '../validators/tabSchemas.js';
 import { tabController } from '../controllers/tabController.js';
 import { asyncHandler } from '../controllers/helpers.js';
 import { requirePermission } from '../middlewares/auth.js';
@@ -18,6 +18,7 @@ const params = validate(idParamsSchema, 'params');
 
 tabRoutes.get('/cozinha/comandas', permission('comandas.listar'), validate(tabKitchenSchema, 'query'), asyncHandler(tabOrderController.kitchen));
 tabRoutes.post('/comandas/:id/pedidos/:pedidoId/status', permission('comandas.producao'), validate(tabOrderParamsSchema, 'params'), validate(tabProductionSchema), asyncHandler(tabOrderController.status));
+tabRoutes.post('/comandas/:id/pedidos/:pedidoId/entregar', permission('comandas.entregar'), validate(tabOrderParamsSchema, 'params'), validate(tabDeliverySchema), asyncHandler(tabOrderController.deliver));
 tabRoutes.get('/mesas', permission('mesas.listar'), validate(tableListSchema, 'query'), asyncHandler(tabController.tables));
 tabRoutes.post('/mesas', permission('mesas.gerenciar'), validate(tableCreateSchema), asyncHandler(tabController.createTable));
 tabRoutes.patch('/mesas/:id', permission('mesas.gerenciar'), params, validate(tableUpdateSchema), asyncHandler(tabController.updateTable));

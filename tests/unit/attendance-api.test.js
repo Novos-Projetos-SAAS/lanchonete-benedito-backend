@@ -8,6 +8,7 @@ import { authService } from '../../src/services/authService.js';
 import { tabPaymentService } from '../../src/services/tabPaymentService.js';
 import { tabOrderService } from '../../src/services/tabOrderService.js';
 import { cashService } from '../../src/services/cashService.js';
+import { WAITER_PERMISSIONS } from '../../src/config/constants.js';
 const originalSecret = env.JWT_SECRET;
 beforeEach(() => { env.JWT_SECRET = randomBytes(48).toString('hex'); });
 afterEach(() => { env.JWT_SECRET = originalSecret; vi.restoreAllMocks(); });
@@ -18,6 +19,24 @@ const secure = req => {
   return req.set('Origin', env.allowedOrigins[0]).set('Cookie', ['ls_access=fixture', 'ls_csrf=' + token]).set('x-csrf-token', token);
 };
 describe('rotas de atendimento e caixa', () => {
+  it('permite ao garcom confirmar entrega, sem avancar producao ou fechar a comanda', async () => {
+    const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
+    const change = vi.spyOn(tabOrderService, 'changeStatus').mockResolvedValue({ status: 'ENTREGUE' });
+    const order = root + '/comandas/1/pedidos/2';
+    const input = { versao: 1, versao_pedido: 2 };
+
+    expect((await secure(request(app).post(order + '/entregar')).send(input)).status).toBe(403);
+    auth.mockResolvedValue({ ...user(WAITER_PERMISSIONS), nivel: 'garcom' });
+    expect((await request(app).post(order + '/entregar').send(input)).status).toBe(403);
+    expect((await secure(request(app).post(order + '/status')).send({ ...input, status: 'EM_PREPARO' })).status).toBe(403);
+    expect((await secure(request(app).post(root + '/comandas/1/solicitar-pagamento')).send({ versao: 1 })).status).toBe(403);
+    expect((await secure(request(app).post(order + '/entregar')).send({ ...input, status: 'EM_PREPARO' })).status).toBe(422);
+    expect(change).not.toHaveBeenCalled();
+
+    expect((await secure(request(app).post(order + '/entregar')).send(input)).status).toBe(200);
+    expect(change).toHaveBeenCalledWith('1', '2', { ...input, status: 'ENTREGUE' }, expect.objectContaining({ user: expect.objectContaining({ nivel: 'garcom' }) }));
+  });
+
   it('exige duas permissoes e CSRF para estornar', async () => {
     const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.fechar']));
     const refund = vi.spyOn(tabPaymentService, 'refund').mockResolvedValue({ total: '20.00' });

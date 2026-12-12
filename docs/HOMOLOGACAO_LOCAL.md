@@ -18,3 +18,11 @@ Os processos continuam vinculados ao loopback IPv4 (127.0.0.1), sem exposição 
 ## Atualização 018 (estornos)
 
 Pare a API e o frontend. Em ambos, atualize feat/comandas com git pull --ff-only. No backend, execute npm ci, npm run homologacao:migrate, npm run homologacao:check e npm run homologacao. O comando migrate aceita exclusivamente o destino de homologação autorizado, confere TLS, o prefixo exato até 017 e as seeds existentes, e aplica somente 018. Se falhar, não tente db:rollback ou db:deploy. No frontend, npm ci e npm run homologacao. Entre novamente se necessário. Não altere DATABASE_URL.
+
+## Perfil Garçom
+
+Pare os processos da homologação anterior. No backend da branch do Garçom, execute `npm run homologacao:seed-garcom` uma vez. O comando exige o banco autorizado, a migration 018 e o histórico validado até a seed 011. Aplica somente a seed 012, com o cargo e a permissão de entrega.
+
+Execute `npm run homologacao` nos dois projetos. Em **Equipe**, crie uma conta com nível `garcom`. Use uma janela anônima para manter o login do garçom separado do login da cozinha.
+
+O inicializador da branch original `feat/comandas` espera o histórico até a seed 011. Depois da atualização, use o inicializador da branch do Garçom para acessar esse banco de teste.

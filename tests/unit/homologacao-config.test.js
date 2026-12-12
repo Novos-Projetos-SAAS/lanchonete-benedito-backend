@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { resolveHomologacaoUrl, safeHomologacaoDiagnostic } from '../../scripts/homologacaoConfig.mjs';
+import { pendingHomologacaoSeed, resolveHomologacaoUrl, safeHomologacaoDiagnostic } from '../../scripts/homologacaoConfig.mjs';
+import { loadSeedDescriptors } from '../../src/database/seeds/seedManifest.js';
 
 const host = 'ep-rapid-heart-b6j98wfb.c-2.sa-east-1.aws.neon.tech';
 const testUrl = 'postgresql://neondb_owner:fixture@' + host + '/neondb';
 
 describe('configuracao de homologacao manual', () => {
+  it('aceita o prefixo exato anterior ao Garcom e rejeita lacunas ou checksum alterado', async () => {
+    const descriptors = await loadSeedDescriptors();
+    const applied = descriptors.map(({ file, checksum }) => ({ nome_arquivo: file, checksum_sha256: checksum }));
+    expect(pendingHomologacaoSeed(descriptors, applied)).toBeNull();
+    expect(pendingHomologacaoSeed(descriptors, applied.slice(0, -1))?.file).toBe('012_garcom.js');
+    expect(() => pendingHomologacaoSeed(descriptors, applied.slice(0, -2))).toThrow('Historico de seeds incompleto');
+    expect(() => pendingHomologacaoSeed(descriptors, applied.slice(1))).toThrow('Historico de seeds divergente');
+    expect(() => pendingHomologacaoSeed(descriptors, [{ ...applied[0], checksum_sha256: '0'.repeat(64) }, ...applied.slice(1, -1)])).toThrow('Historico de seeds divergente');
+  });
   it('seleciona exclusivamente DATABASE_URL_TEST e exige TLS', () => {
     expect(resolveHomologacaoUrl('DATABASE_URL=postgresql://prod:fixture@prod.example.invalid/prod\nDATABASE_TEST_URL=postgresql://ci:fixture@ci.example.invalid/ci\nDATABASE_URL_TEST=' + testUrl + '?sslmode=disable&options=unsafe')).toBe(testUrl + '?sslmode=verify-full');
   });

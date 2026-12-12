@@ -3,11 +3,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { resolveHomologacaoUrl, HomologacaoError, safeHomologacaoDiagnostic } from './homologacaoConfig.mjs';
+import { resolveHomologacaoUrl, HomologacaoError, pendingHomologacaoSeed, safeHomologacaoDiagnostic } from './homologacaoConfig.mjs';
 import pg from 'pg';
 import knex from 'knex';
 import { BASELINE_MIGRATIONS } from '../src/database/migrationGuard.js';
-import { loadSeedDescriptors, classifySeed } from '../src/database/seeds/seedManifest.js';
+import { loadSeedDescriptors } from '../src/database/seeds/seedManifest.js';
+import { applySeedDescriptor } from '../src/database/seeds/applySeedDescriptor.js';
 import { resetHomologacaoAdmin } from './homologacaoAdmin.mjs';
 
 const FILE = resolve('.env');
@@ -15,14 +16,38 @@ const ISOLATED_ENV = resolve('scripts/homologacao.env');
 const PROJECT = 'calm-frost-30413176';
 const BRANCH = 'br-silent-glade-b661cpop';
 const EMAIL = 'admin-homologacao@example.invalid';
+const identityQuery = "SELECT current_database() AS db, current_setting('neon.project_id',true) AS project, current_setting('neon.branch_id',true) AS branch";
+const isHomologacao = (id) => id?.db === 'neondb' && id.project === PROJECT && id.branch === BRANCH;
 const reset = process.argv[2] === '--reset-admin';
 const check = process.argv[2] === '--check';
 const migrate = process.argv[2] === '--migrate';
+const seedWaiter = process.argv[2] === '--seed-garcom';
 let stage = 'inicializacao';
+
+function openHomologacaoDb(dbUrl) {
+  return knex({
+    client: 'pg',
+    connection: { connectionString: dbUrl },
+    pool: {
+      min: 0,
+      max: 2,
+      afterCreate(connection, done) {
+        connection.query(identityQuery, (error, result) => {
+          const stream = connection.connection.stream;
+          if (error || !stream.encrypted || stream.authorized !== true || !isHomologacao(result?.rows[0])) {
+            return done(new HomologacaoError('Conexao de homologacao nao autorizada.'), connection);
+          }
+          done(null, connection);
+        });
+      },
+    },
+    migrations: { directory: resolve('src/database/migrations'), extension: 'js', tableName: 'knex_migrations' },
+  });
+}
 
 async function main() {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.VERCEL || process.env.CI) throw new HomologacaoError('Comando restrito ao terminal local.');
-  if (process.argv.length > (reset || check || migrate ? 3 : 2)) throw new HomologacaoError('Argumentos desconhecidos.');
+  if (process.argv.length > (reset || check || migrate || seedWaiter ? 3 : 2)) throw new HomologacaoError('Argumentos desconhecidos.');
   stage = 'arquivo';
   const content = await readFile(FILE);
   stage = 'configuracao';
@@ -33,8 +58,8 @@ async function main() {
     await client.connect();
     if (!client.connection.stream.encrypted || client.connection.stream.authorized !== true) throw new HomologacaoError('TLS autorizado obrigatorio.');
     stage = 'identidade';
-    const { rows: [id] } = await client.query("SELECT current_database() AS db, current_setting('neon.project_id',true) AS project, current_setting('neon.branch_id',true) AS branch");
-    if (id.db !== 'neondb' || id.project !== PROJECT || id.branch !== BRANCH) throw new HomologacaoError('Identidade do Neon nao corresponde a homologacao.');
+    const { rows: [id] } = await client.query(identityQuery);
+    if (!isHomologacao(id)) throw new HomologacaoError('Identidade do Neon nao corresponde a homologacao.');
     stage = 'migrations';
     const { rows: history } = await client.query('SELECT name FROM public.knex_migrations ORDER BY id');
     const names = history.map(row => row.name);
@@ -44,8 +69,7 @@ async function main() {
     stage = 'seeds';
     const descriptors = await loadSeedDescriptors();
     const { rows: applied } = await client.query('SELECT nome_arquivo, checksum_sha256 FROM public.controle_seeds ORDER BY id');
-    const inconsistent = descriptors.filter(d => classifySeed(d, applied) !== 'APLICADO').map(d => d.file);
-    if (applied.length !== descriptors.length || inconsistent.length) throw new HomologacaoError('Historico de seeds divergente. Arquivos inconsistentes: ' + (inconsistent.join(', ') || 'quantidade de registros') + '. Nao execute seeds novamente.');
+    const pending = pendingHomologacaoSeed(descriptors, applied);
     stage = 'integracoes';
     const { rows: [settings] } = await client.query('SELECT ativo, pix_habilitado, credito_habilitado FROM public.infinitepay_configuracoes WHERE id=1');
     if (!settings || settings.ativo || settings.pix_habilitado || settings.credito_habilitado) throw new HomologacaoError('InfinitePay deve permanecer desativada na homologacao.');
@@ -54,13 +78,7 @@ async function main() {
       stage = 'migracao de homologacao';
       const local = (await readdir(resolve('src/database/migrations'))).filter(name => name.endsWith('.js')).sort();
       if (JSON.stringify(local) !== JSON.stringify(BASELINE_MIGRATIONS)) throw new HomologacaoError('Manifesto local de migrations divergente.');
-      const db = knex({ client: 'pg', connection: { connectionString: dbUrl }, pool: { min: 0, max: 2, afterCreate(connection, done) {
-        connection.query("SELECT current_database() AS db, current_setting('neon.project_id',true) AS project, current_setting('neon.branch_id',true) AS branch", (error, result) => {
-          const identity = result?.rows[0];
-          if (error || !connection.connection.stream.encrypted || connection.connection.stream.authorized !== true || identity?.db !== 'neondb' || identity?.project !== PROJECT || identity?.branch !== BRANCH) return done(new HomologacaoError('Conexao de migracao nao autorizada.'), connection);
-          done(null, connection);
-        });
-      } }, migrations: { directory: resolve('src/database/migrations'), extension: 'js', tableName: 'knex_migrations' } });
+      const db = openHomologacaoDb(dbUrl);
       try {
         await db.migrate.latest();
         const after = await db('knex_migrations').orderBy('id').pluck('name');
@@ -68,6 +86,22 @@ async function main() {
         console.log('Migration 018 aplicada apenas ao banco de homologacao. Nenhuma seed executada.');
       } finally { await db.destroy(); }
       return;
+    }
+    if (seedWaiter) {
+      if (!pending) { console.log('Seed do Garcom ja aplicada.'); return; }
+      stage = 'seed do garcom';
+      const db = openHomologacaoDb(dbUrl);
+      try {
+        await applySeedDescriptor(db, pending);
+        const after = await db('controle_seeds').select('nome_arquivo', 'checksum_sha256').orderBy('id');
+        if (pendingHomologacaoSeed(descriptors, after)) throw new HomologacaoError('Seed do Garcom ainda consta como pendente.');
+        console.log('Seed do Garcom confirmada no banco de homologacao.');
+      } finally { await db.destroy(); }
+      return;
+    }
+    if (pending) {
+      stage = 'seeds';
+      throw new HomologacaoError('Seed do Garcom pendente. Execute npm run homologacao:seed-garcom.');
     }
     console.log('Banco de homologacao confirmado; TLS, ' + BASELINE_MIGRATIONS.length + ' migrations e ' + descriptors.length + ' seeds verificados.');
     if (check) return;

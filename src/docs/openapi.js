@@ -268,14 +268,14 @@ const attendanceVersion = { type: 'integer', minimum: 1, maximum: 2147483647 };
 const attendanceBody = (properties, required = [], extra = {}) => jsonBody({ type: 'object', additionalProperties: false, properties, required, ...extra });
 Object.assign(openapi.paths, {
   '/admin/mesas': {
-    get: operation({ tag: 'Atendimento', summary: 'Lista mesas e ocupacao; exige mesas.listar', query: [...attendancePagination, attendanceQuery('situacao', { enum: ['LIVRE', 'OCUPADA', 'FECHANDO', 'INATIVA'] })] }),
+    get: operation({ tag: 'Atendimento', summary: 'Lista mesas e ocupacao; exige mesas.listar', query: [...attendancePagination, attendanceQuery('situacao', { enum: ['LIVRE', 'OCUPADA', 'FECHANDO', 'INATIVA'] }), attendanceQuery('busca', { type: 'string', maxLength: 100 })] }),
     post: operation({ tag: 'Atendimento', summary: 'Cadastra mesa; exige mesas.gerenciar', csrf: true, created: true, body: attendanceBody(attendanceTableProperties, ['numero']) }),
   },
   '/admin/mesas/{id}': {
     patch: operation({ tag: 'Atendimento', summary: 'Edita ou desativa mesa; exige mesas.gerenciar', csrf: true, params: [idParameter], body: attendanceBody(attendanceTableProperties, [], { minProperties: 1 }) }),
   },
   '/admin/comandas': {
-    get: operation({ tag: 'Atendimento', summary: 'Lista comandas; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTA', 'AGUARDANDO_PAGAMENTO', 'PAGA', 'CANCELADA'] }), attendanceQuery('mesa_id', ref('BigIntId'))] }),
+    get: operation({ tag: 'Atendimento', summary: 'Lista comandas; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTA', 'AGUARDANDO_PAGAMENTO', 'PAGA', 'CANCELADA'] }), attendanceQuery('mesa_id', ref('BigIntId')), attendanceQuery('busca', { type: 'string', maxLength: 100 })] }),
     post: operation({ tag: 'Atendimento', summary: 'Abre comanda com mesa ou nome do cliente; exige comandas.abrir e UUID v4 de idempotencia', csrf: true, created: true, body: attendanceBody({ mesa_id: nullableTableId, cliente_nome: { type: ['string', 'null'], maxLength: 120 }, chave: { type: 'string', format: 'uuid', description: 'UUID v4; reutilize a mesma chave em retentativas.' } }, ['chave']) }),
   },
   '/admin/comandas/{id}': {
@@ -312,6 +312,7 @@ Object.assign(openapi.paths, {
 
 openapi.paths['/admin/cozinha/comandas'] = { get: operation({ tag: 'Atendimento', summary: 'Fila presencial de producao; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA'] })] }) };
 openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/status'] = { post: operation({ tag: 'Atendimento', summary: 'Avanca uma etapa da producao; exige comandas.producao', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, status: { enum: ['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE'] } }, ['versao', 'versao_pedido', 'status']) }) };
+openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/entregar'] = { post: operation({ tag: 'Atendimento', summary: 'Confirma a entrega de pedido pronto; exige comandas.entregar', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion }, ['versao', 'versao_pedido']) }) };
 
 const attendanceMoney = { type: 'string', pattern: '^(0|[1-9][0-9]{0,9})([.][0-9]{1,2})?$' };
 openapi.paths['/admin/comandas-metodos-pagamento'] = { get: operation({ tag: 'Atendimento', summary: 'Formas presenciais ativas; exige comandas.fechar' }) };
