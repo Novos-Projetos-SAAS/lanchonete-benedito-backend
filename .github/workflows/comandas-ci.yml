@@ -81,6 +81,14 @@ jobs:
 
       - name: Testes de integracao
         run: RUN_DB_INTEGRATION=true npm run test:integration
+      - name: Concorrencia real em duas conexoes no banco descartavel
+        run: RUN_DB_INTEGRATION=true BENEDITO_CI_CONCURRENCY=true npx vitest run tests/integration/concurrency.integration.test.js --config vitest.integration.config.js
+      - name: Ensaio de atualizacao do schema 017 com historico financeiro
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec benedito-ci-db createdb -U postgres benedito_upgrade_ci
+          RUN_DB_INTEGRATION=true node scripts/rehearseUpgradeCi.mjs
       - name: Remover banco descartavel
         if: always()
         run: docker rm -f benedito-ci-db || true

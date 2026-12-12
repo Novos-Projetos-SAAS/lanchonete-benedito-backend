@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { randomUUID } from 'node:crypto';
+import { app } from '../../src/app.js';
+import { env } from '../../src/config/env.js';
+import { signValue } from '../../src/utils/crypto.js';
+import { authService } from '../../src/services/authService.js';
+import { tabPaymentService } from '../../src/services/tabPaymentService.js';
+import { tabOrderService } from '../../src/services/tabOrderService.js';
+import { cashService } from '../../src/services/cashService.js';
+afterEach(() => vi.restoreAllMocks());
+const root = '/api/v1/admin';
+const user = permissions => ({ id: '1', nivel: 'atendente', permissoes: permissions });
+const secure = req => {
+  const token = signValue('qa-csrf', env.JWT_SECRET);
+  return req.set('Origin', env.allowedOrigins[0]).set('Cookie', ['ls_access=fixture', 'ls_csrf=' + token]).set('x-csrf-token', token);
+};
+describe('rotas de atendimento e caixa', () => {
+  it('exige duas permissoes e CSRF para estornar', async () => {
+    const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.fechar']));
+    const refund = vi.spyOn(tabPaymentService, 'refund').mockResolvedValue({ total: '20.00' });
+    const input = { chave: randomUUID(), versao: 1, motivo: 'QA', devolucao_confirmada: true };
+    expect((await secure(request(app).post(root + '/comandas/1/estornar')).send(input)).status).toBe(403);
+    auth.mockResolvedValue(user(['caixa.movimentar']));
+    expect((await secure(request(app).post(root + '/comandas/1/estornar')).send(input)).status).toBe(403);
+    auth.mockResolvedValue(user(['comandas.fechar', 'caixa.movimentar']));
+    expect((await request(app).post(root + '/comandas/1/estornar').send(input)).status).toBe(403);
+    expect((await secure(request(app).post(root + '/comandas/1/estornar')).send({ ...input, devolucao_confirmada: false })).status).toBe(422);
+    expect(refund).not.toHaveBeenCalled();
+    expect((await secure(request(app).post(root + '/comandas/1/estornar')).send(input)).status).toBe(200);
+    expect(refund).toHaveBeenCalledTimes(1);
+  });
+  it('protege cancelamento parcial e relatorios financeiros por permissao', async () => {
+    const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
+    const cancel = vi.spyOn(tabOrderService, 'cancelItem').mockResolvedValue({});
+    const consolidated = vi.spyOn(cashService, 'consolidated').mockResolvedValue({ movimentos: [], fechamentos: [] });
+    const input = { versao: 1, versao_pedido: 1, item_id: '1', quantidade: 1, motivo: 'QA' };
+    expect((await secure(request(app).post(root + '/comandas/1/pedidos/2/cancelar-item')).send(input)).status).toBe(403);
+    expect((await request(app).get(root + '/caixa/relatorio-consolidado?data_inicio=2026-12-11&data_fim=2026-12-11')).status).toBe(403);
+    expect(cancel).not.toHaveBeenCalled(); expect(consolidated).not.toHaveBeenCalled();
+    auth.mockResolvedValue(user(['comandas.cancelar_pedido','caixa.listar']));
+    expect((await secure(request(app).post(root + '/comandas/1/pedidos/2/cancelar-item')).send({ ...input, quantidade: 0 })).status).toBe(422);
+    expect((await secure(request(app).post(root + '/comandas/1/pedidos/2/cancelar-item')).send(input)).status).toBe(200);
+    expect((await request(app).get(root + '/caixa/relatorio-consolidado?data_inicio=2026-12-11&data_fim=2026-12-11')).status).toBe(200);
+  });
+});
