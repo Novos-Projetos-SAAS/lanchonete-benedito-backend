@@ -1,0 +1,68 @@
+name: Exportar seeds de homologacao sem credenciais
+on:
+  push:
+    branches: ['qa/export-seeds-neon-test']
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: PostgreSQL 16 descartavel com TLS autorizado
+        shell: bash
+        run: |
+          set -euo pipefail
+          certdir="$(mktemp -d)"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$certdir/server.key" -out "$certdir/server.crt" -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          docker run -d --name benedito-ci-db -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:54329:5432 postgres:16
+          ready() { for i in $(seq 1 60); do if docker exec benedito-ci-db pg_isready -U postgres -d postgres >/dev/null 2>&1; then return 0; fi; sleep 1; done; return 1; }
+          ready
+          docker cp "$certdir/server.crt" benedito-ci-db:/var/lib/postgresql/server.crt
+          docker cp "$certdir/server.key" benedito-ci-db:/var/lib/postgresql/server.key
+          docker exec benedito-ci-db chown postgres:postgres /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
+          docker exec benedito-ci-db chmod 600 /var/lib/postgresql/server.key
+          docker exec benedito-ci-db psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          docker exec benedito-ci-db psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/server.crt'"
+          docker exec benedito-ci-db psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"
+          docker restart benedito-ci-db
+          ready
+          docker exec benedito-ci-db createdb -U postgres benedito_dev_ci
+          docker exec benedito-ci-db createdb -U postgres benedito_test_ci
+          for db in benedito_dev_ci benedito_test_ci; do
+            url="postgresql://postgres:$pw@127.0.0.1:54329/$db?sslmode=verify-full&sslrootcert=$certdir/server.crt"
+            echo "::add-mask::$url"
+            if [ "$db" = benedito_dev_ci ]; then echo "DATABASE_URL=$url" >> "$GITHUB_ENV"; else echo "DATABASE_TEST_URL=$url" >> "$GITHUB_ENV"; fi
+          done
+          echo "DB_SSL_MODE=require" >> "$GITHUB_ENV"
+          echo "ADMIN_NAME=Administrador Homologacao" >> "$GITHUB_ENV"
+          echo "ADMIN_EMAIL=admin-homologacao@example.invalid" >> "$GITHUB_ENV"
+          admin="Aa1$(openssl rand -hex 20)"
+          echo "::add-mask::$admin"
+          echo "ADMIN_PASSWORD=$admin" >> "$GITHUB_ENV"
+      - name: Confirmar identidade e TLS antes de migrar
+        run: |
+          RUN_DB_INTEGRATION=true node --input-type=module -e "import { assertSafeTestDatabase } from './src/database/testGuard.js'; await assertSafeTestDatabase(process.env.DATABASE_TEST_URL, process.env.DATABASE_URL)"
+      - name: Instalar schema de teste e catalogo inativo para a seed de imagens
+        env:
+          CATALOG_IMAGE_BASE_URL: https://lanchonete-benedito.vercel.app
+        run: |
+          NODE_ENV=test npm run db:migrate
+          NODE_ENV=test RUN_DB_INTEGRATION=true node scripts/prepareCiCatalog.mjs
+          NODE_ENV=test npm run db:seed
+
+      - name: Exportar dados oficiais e checksums sem hash ou senha
+        run: NODE_ENV=test node scripts/exportSeedRows.mjs
+      - name: Remover banco descartavel
+        if: always()
+        run: docker rm -f benedito-ci-db || true
