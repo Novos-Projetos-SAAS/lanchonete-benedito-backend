@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { TabOrderService } from '../../src/services/tabOrderService.js';
 import { TabPaymentService } from '../../src/services/tabPaymentService.js';
+import { PrintingService } from '../../src/services/printingService.js';
 import { TabRepository } from '../../src/repositories/tabRepository.js';
 import { OrderRepository } from '../../src/repositories/orderRepository.js';
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
@@ -11,6 +12,40 @@ beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('integridade do consumo local em banco isolado', () => {
+  it('dispensa a impressao sem alterar o snapshot do pedido', async () => {
+    const rollback = new Error('ROLLBACK_TEST_ONLY');
+    await expect(db.transaction(async (trx) => {
+      const user = await trx('usuarios').where({ ativo: true }).first('id');
+      const [tab] = await trx('comandas').insert({
+        cliente_nome: 'QA', aberto_por_usuario_id: user.id, total: '10.00',
+      }).returning('id');
+      const [order] = await trx('pedidos').insert({
+        comanda_id: tab.id, codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA',
+        tipo_entrega: 'CONSUMO_LOCAL', subtotal: '10.00', total: '10.00', criado_por_usuario_id: user.id,
+      }).returning('*');
+      await trx('itens_pedido').insert({
+        pedido_id: order.id, produto_nome_snapshot: 'Suco', categoria_nome_snapshot: 'Bebidas', tipo_produto_snapshot: 'BEBIDA',
+        quantidade: 1, preco_base_snapshot: '10.00', preco_unitario: '10.00', subtotal: '10.00',
+      });
+
+      const service = new PrintingService(() => trx, new OrderRepository(trx));
+      const context = { user, method: 'POST', endpoint: '/qa/impressao', requestId: randomUUID() };
+      const tabId = String(tab.id);
+      const orderId = String(order.id);
+      await expect(service.chooseKitchenPrint(tabId, orderId, false, context)).resolves.toEqual({ impressao_cozinha: 'DISPENSADA' });
+      await expect(service.chooseKitchenPrint(tabId, orderId, false, context)).resolves.toEqual({ impressao_cozinha: 'DISPENSADA', idempotent_replay: true });
+      expect(await trx('impressoes').where({ pedido_id: order.id })).toHaveLength(0);
+      const orders = await new TabRepository(trx).listOrders(tabId, { page: 1, limit: 20 });
+      expect(orders.items[0]).toMatchObject({ impressao_cozinha: 'DISPENSADA', versao: order.versao, total: order.total, status: order.status });
+
+      await expect(trx.transaction(sp => sp('pedidos').where({ id: order.id }).update({ cliente_nome: 'Alterado' })))
+        .rejects.toMatchObject({ code: '23514', message: expect.stringContaining('PEDIDO_COMANDA_SNAPSHOT_IMUTAVEL') });
+      await expect(trx.transaction(sp => sp('pedidos').where({ id: order.id }).update({ impressao_cozinha_dispensada_em: null })))
+        .rejects.toMatchObject({ code: '23514', message: expect.stringContaining('PEDIDO_COMANDA_DISPENSA_IMUTAVEL') });
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
+
   it('cancela quantidade parcial preservando snapshots e impede repeticao da versao', async () => {
     const rollback = new Error('ROLLBACK_TEST_ONLY');
     await expect(db.transaction(async trx => {
