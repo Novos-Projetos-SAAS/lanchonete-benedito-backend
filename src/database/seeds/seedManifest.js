@@ -8,6 +8,7 @@ export const seedFiles = Object.freeze([
   '004_catalogo_relatorios.js',
   '005_admin_inicial.js',
   '006_imagens_cardapio_castro_pires.js',
+  '007_imagens_bebidas_castro_pires.js',
 ]);
 
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {

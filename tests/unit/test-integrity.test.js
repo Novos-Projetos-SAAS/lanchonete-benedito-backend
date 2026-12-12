@@ -49,7 +49,7 @@ describe('integridade offline de TEST', () => {
         expect(() => inspectMigrationHistory(rows, migrationNames, { lock, trustedChecksums: { [rows[0].name]: 'outro' } })).toThrow(expect.objectContaining({ code: 'MIGRATION_CHECKSUM_MISMATCH' }));
     });
 
-  it.each([0, 1, 2, 3, 4, 5, 6])('aceita %i seeds somente como prefixo com checksum', (count) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('aceita %i seeds somente como prefixo com checksum', (count) => {
     const result = inspectSeedHistory(seedRows(count), descriptors);
     expect(result.applied).toBe(count);
     expect(result.pending).toEqual(descriptors.slice(count).map((item) => item.file));
@@ -71,7 +71,8 @@ describe('integridade offline de TEST', () => {
     [10, 4, 'TEST_PREFIXO_ATUALIZAVEL'],
     [10, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
     [11, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [11, 6, 'TEST_COMPLETO'],
+    [11, 6, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [11, 7, 'TEST_COMPLETO'],
   ])('classifica schema com %i migrations e %i seeds como %s', (migrationCount, seedCount, state) => {
     const migrations = inspectMigrationHistory(migrationRows(migrationCount), migrationNames, { lock: migrationCount ? lock : null });
     const seeds = inspectSeedHistory(seedRows(seedCount), descriptors);
