@@ -7,7 +7,7 @@ import { resolveHomologacaoUrl, HomologacaoError, safeHomologacaoDiagnostic } fr
 import pg from 'pg';
 import { BASELINE_MIGRATIONS } from '../src/database/migrationGuard.js';
 import { loadSeedDescriptors, classifySeed } from '../src/database/seeds/seedManifest.js';
-import { hashPassword } from '../src/utils/password.js';
+import { resetHomologacaoAdmin } from './homologacaoAdmin.mjs';
 
 const FILE = resolve('.env');
 const ISOLATED_ENV = resolve('scripts/homologacao.env');
@@ -49,17 +49,7 @@ async function main() {
     if (reset) {
       stage = 'senha do administrador';
       if (!process.stdin.isTTY || !process.stdout.isTTY) throw new HomologacaoError('Execute a redefinicao em terminal interativo, sem redirecionar a saida.');
-      const password = 'Aa1!' + randomBytes(24).toString('base64url');
-      const hash = await hashPassword(password);
-      await client.query('BEGIN');
-      try {
-        const { rows } = await client.query("SELECT u.id FROM public.usuarios u JOIN public.niveis_acesso n ON n.id=u.nivel_acesso_id WHERE u.email=$1 AND u.ativo AND u.deletado_em IS NULL AND n.nome='admin' AND n.ativo FOR UPDATE OF u", [EMAIL]);
-        if (rows.length !== 1) throw new HomologacaoError('Administrador exclusivo de homologacao nao encontrado.');
-        await client.query('UPDATE public.usuarios SET senha_hash=$1, atualizado_em=now() WHERE id=$2', [hash, rows[0].id]);
-        await client.query('UPDATE public.sessoes SET revogada_em=now() WHERE usuario_id=$1 AND revogada_em IS NULL', [rows[0].id]);
-        await client.query("INSERT INTO public.logs (usuario_id,tipo,acao,descricao,recurso_tipo,recurso_id) VALUES ($1,'SEGURANCA','HOMOLOGACAO_RESET_ADMIN','Senha de homologacao redefinida no terminal local','usuario',$1::text)", [rows[0].id]);
-        await client.query('COMMIT');
-      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      const password = await resetHomologacaoAdmin(client, EMAIL, value => { stage = value; });
       console.log('Login: ' + EMAIL + '\nSenha nova (guarde-a com seguranca): ' + password);
       return;
     }

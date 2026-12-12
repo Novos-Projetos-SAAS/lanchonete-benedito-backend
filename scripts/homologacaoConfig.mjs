@@ -40,6 +40,9 @@ export function safeHomologacaoDiagnostic(error, stage) {
     'SELF_SIGNED_CERT_IN_CHAIN': 'Certificado TLS nao confiavel.',
     'ERR_TLS_CERT_ALTNAME_INVALID': 'Certificado TLS nao corresponde ao endpoint.',
     '42P01': 'Tabela obrigatoria ausente. Confira as migrations, sem executa-las automaticamente.',
+    '42P08': 'Conflito de tipos nos parametros SQL.',
+    '42804': 'Tipo de dado incompativel no PostgreSQL.',
+    '23514': 'Restricao de integridade PostgreSQL violada.',
     '42501': 'Permissao PostgreSQL insuficiente.',
   };
   if (Object.hasOwn(messages, error?.code ?? '')) return messages[error.code];
