@@ -7,6 +7,7 @@ import { tabController } from '../controllers/tabController.js';
 import { asyncHandler } from '../controllers/helpers.js';
 import { requirePermission } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
+import { thermalQuerySchema } from '../validators/thermalSchemas.js';
 import { idParamsSchema } from '../validators/schemas.js';
 import { tableCreateSchema, tableListSchema, tableUpdateSchema, tabCancelSchema, tabHistorySchema, tabListSchema, tabOpenSchema, tabTransferSchema } from '../validators/tabSchemas.js';
 
@@ -34,6 +35,7 @@ tabRoutes.post('/comandas/:id/pedidos/:pedidoId/cancelar-item', permission('coma
 tabRoutes.post('/comandas/:id/pedidos/:pedidoId/cancelar', permission('comandas.cancelar_pedido'), validate(tabOrderParamsSchema, 'params'), validate(tabOrderCancelSchema), asyncHandler(tabOrderController.cancel));
 
 tabRoutes.get('/comandas-metodos-pagamento', permission('comandas.fechar'), asyncHandler(tabPaymentController.methods));
+tabRoutes.get('/comandas/:id/termico.pdf', permission('comandas.listar'), params, validate(thermalQuerySchema, 'query'), asyncHandler(tabPaymentController.thermalPdf));
 tabRoutes.get('/comandas/:id/extrato', permission('comandas.listar'), params, asyncHandler(tabPaymentController.statement));
 tabRoutes.post('/comandas/:id/solicitar-pagamento', permission('comandas.fechar'), params, validate(tabRequestBillSchema), asyncHandler(tabPaymentController.request));
 tabRoutes.post('/comandas/:id/reabrir', permission('comandas.fechar'), params, validate(tabReopenSchema), asyncHandler(tabPaymentController.reopen));

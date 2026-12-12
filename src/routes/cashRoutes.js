@@ -3,6 +3,7 @@ import { cashController } from '../controllers/cashController.js';
 import { asyncHandler } from '../controllers/helpers.js';
 import { requirePermission } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
+import { thermalQuerySchema } from '../validators/thermalSchemas.js';
 import { idParamsSchema } from '../validators/schemas.js';
 import { cashOpenSchema, cashMoveSchema, cashCloseSchema, cashListSchema, cashMovementListSchema, cashReportSchema } from '../validators/cashSchemas.js';
 
@@ -16,6 +17,7 @@ cashRoutes.get('/caixa/relatorio', read, validate(cashReportSchema, 'query'), as
 cashRoutes.get('/caixa', read, validate(cashListSchema, 'query'), asyncHandler(cashController.list));
 cashRoutes.post('/caixa', requirePermission('caixa.abrir'), validate(cashOpenSchema), asyncHandler(cashController.open));
 cashRoutes.get('/caixa/:id', read, params, asyncHandler(cashController.detail));
+cashRoutes.get('/caixa/:id/termico.pdf', read, params, validate(thermalQuerySchema, 'query'), asyncHandler(cashController.thermalPdf));
 cashRoutes.get('/caixa/:id/fechamento.pdf', read, params, asyncHandler(cashController.closingPdf));
 cashRoutes.get('/caixa/:id/movimentos', read, params, validate(cashMovementListSchema, 'query'), asyncHandler(cashController.movements));
 cashRoutes.post('/caixa/:id/movimentos', requirePermission('caixa.movimentar'), params, validate(cashMoveSchema), asyncHandler(cashController.move));

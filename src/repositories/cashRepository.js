@@ -44,10 +44,10 @@ export class CashRepository extends TabRepository {
     return query.select(trx.raw("(m.criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text AS dia"), 'm.tipo', 'm.origem', 'm.metodo', 'm.usuario_id', 'u.nome as usuario_nome', trx.raw('m.caixa_id IS NOT NULL AS vinculado'))
       .sum('m.valor as valor').count('* as quantidade')
       .select(
-        trx.raw(`SUM(CASE WHEN ${sale} AND m.origem = 'COMANDA' THEN m.valor WHEN ${sale} AND ${reconciled} THEN p.subtotal ELSE 0 END) AS produtos`),
-        trx.raw(`SUM(CASE WHEN ${sale} AND ${reconciled} THEN p.taxa_entrega ELSE 0 END) AS taxa_entrega`),
-        trx.raw(`SUM(CASE WHEN ${sale} AND ${reconciled} THEN p.desconto ELSE 0 END) AS descontos`),
-        trx.raw(`SUM(CASE WHEN ${sale} AND m.origem <> 'COMANDA' AND NOT COALESCE((${reconciled}), false) THEN m.valor ELSE 0 END) AS sem_composicao`),
+        trx.raw(`SUM(CASE WHEN ${sale} AND m.origem = 'COMANDA' THEN m.valor WHEN ${sale} AND ${reconciled} THEN p.subtotal ELSE 0::numeric(12,2) END)::numeric(20,2) AS produtos`),
+        trx.raw(`SUM(CASE WHEN ${sale} AND ${reconciled} THEN p.taxa_entrega ELSE 0::numeric(12,2) END)::numeric(20,2) AS taxa_entrega`),
+        trx.raw(`SUM(CASE WHEN ${sale} AND ${reconciled} THEN p.desconto ELSE 0::numeric(12,2) END)::numeric(20,2) AS descontos`),
+        trx.raw(`SUM(CASE WHEN ${sale} AND m.origem <> 'COMANDA' AND NOT COALESCE((${reconciled}), false) THEN m.valor ELSE 0::numeric(12,2) END)::numeric(20,2) AS sem_composicao`),
       )
       .groupByRaw("(m.criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text, m.tipo, m.origem, m.metodo, m.usuario_id, u.nome, m.caixa_id IS NOT NULL")
       .orderBy(['dia', 'm.tipo', 'm.origem', 'm.metodo', 'm.usuario_id', 'vinculado']).limit(5001);

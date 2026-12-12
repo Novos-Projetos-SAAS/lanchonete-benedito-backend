@@ -29,7 +29,8 @@
     "check:source": "node scripts/verifyFreshInstall.mjs",
     "homologacao": "node scripts/homologacaoLocal.mjs",
     "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin",
-    "homologacao:check": "node scripts/homologacaoLocal.mjs --check"
+    "homologacao:check": "node scripts/homologacaoLocal.mjs --check",
+    "homologacao:migrate": "node scripts/homologacaoLocal.mjs --migrate"
   },
   "overrides": {
     "minimatch": "^11.0.8",
