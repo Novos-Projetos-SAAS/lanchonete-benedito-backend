@@ -32,6 +32,21 @@ function price({ selectedBread, breads } = {}) {
 }
 
 describe('precificação de pães vinculados aos produtos', () => {
+  it('exige uma base vinculada à caipirinha e mantém o preço nas duas escolhas', () => {
+    const drink = { ...product, nome: 'Caipirinha de 500 ml', tipo: 'BEBIDA', categoria_nome: 'Bebidas', preco_base: '30.00' };
+    const bases = [
+      { ...frenchBread, nome: 'Velho Barreiro', acrescimo: '0.00' },
+      { ...frenchBread, id: '5', nome: 'Vodka', acrescimo: '0.00' },
+    ];
+    const catalog = { products: [drink], additionals: [], paymentMethod: { codigo: 'PIX' }, breads: bases };
+    const input = { tipo_entrega: 'RETIRADA', itens: [{ produto_id: drink.id, quantidade: 1, adicionais: [] }] };
+    expect(() => priceOrder(input, catalog, {})).toThrow(/Escolha uma base/);
+    for (const { id, nome } of bases) {
+      expect(priceOrder({ ...input, itens: [{ ...input.itens[0], tipo_pao_id: id }] }, catalog, {}))
+        .toMatchObject({ total: '30.00', items: [{ tipo_pao_nome_snapshot: nome }] });
+    }
+  });
+
   it('mantém o preço base e aceita produtos sem opções de pão', () => {
     expect(price()).toMatchObject({ total: '36.00', items: [{ preco_unitario: '18.00', subtotal: '36.00' }] });
     expect(price({ breads: [{ ...frenchBread, ativo: false }] }).total).toBe('36.00');

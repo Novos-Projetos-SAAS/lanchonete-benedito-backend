@@ -65,11 +65,14 @@ export function priceItems(itens, catalog) {
     }
     const breads = (catalog.breads ?? []).filter((item) => sameId(item.produto_id, product.id) && item.ativo && item.vinculo_ativo && item.acrescimo != null);
     const bread = breads.find((item) => sameId(item.id, requested.tipo_pao_id));
+    const isBeverage = product.tipo === 'BEBIDA';
     if (requested.tipo_pao_id != null && !bread) {
-      throw new AppError(`Pão indisponível para ${product.nome}.`, 422, 'BREAD_UNAVAILABLE');
+      const option = isBeverage ? 'Base indisponível' : 'Pão indisponível';
+      throw new AppError(`${option} para ${product.nome}.`, 422, 'BREAD_UNAVAILABLE');
     }
     if (breads.length > 0 && !bread) {
-      throw new AppError(`Escolha um pão para ${product.nome}.`, 422, 'BREAD_REQUIRED');
+      const option = isBeverage ? 'uma base' : 'um pão';
+      throw new AppError(`Escolha ${option} para ${product.nome}.`, 422, 'BREAD_REQUIRED');
     }
     const ids = requested.adicionais.map((item) => String(item.adicional_id));
     if (new Set(ids).size !== ids.length) throw new AppError('Adicional repetido no mesmo item.', 422, 'DUPLICATE_ADDITIONAL');

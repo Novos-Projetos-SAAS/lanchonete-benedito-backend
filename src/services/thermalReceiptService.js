@@ -22,7 +22,10 @@ export function tabReceiptLines(data) {
     lines.push('Pedido #' + order.id + ' - ' + order.status);
     for (const item of order.itens) {
       lines.push(item.quantidade + 'x ' + itemLabel(item) + ' | ' + money(item.subtotal));
-      if (item.tipo_pao_nome_snapshot) lines.push('Pão: ' + item.tipo_pao_nome_snapshot);
+      if (item.tipo_pao_nome_snapshot) {
+        const label = item.tipo_produto_snapshot === 'BEBIDA' ? 'Base' : 'Pão';
+        lines.push(label + ': ' + item.tipo_pao_nome_snapshot);
+      }
       for (const extra of item.adicionais) lines.push('  ' + extra.quantidade_por_unidade + 'x ' + extra.nome_snapshot + ' por unidade');
       if (item.observacoes) lines.push('Obs.: ' + item.observacoes);
     }

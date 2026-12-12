@@ -65,7 +65,8 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
     // quebra uma linha longa (58 mm = 32 colunas).
     lines.push(`${item.quantidade}x ${itemLabel}`);
     if (item.tipo_pao_nome_snapshot) {
-      lines.push(`  Pao: ${clean(item.tipo_pao_nome_snapshot)} (+${money(item.acrescimo_pao_snapshot)})`);
+      const label = item.tipo_produto_snapshot === 'BEBIDA' ? 'Base' : 'Pao';
+      lines.push(`  ${label}: ${clean(item.tipo_pao_nome_snapshot)} (+${money(item.acrescimo_pao_snapshot)})`);
     }
     for (const extra of item.adicionais ?? []) {
       const perUnit = Number(item.quantidade) > 1 ? ' por unidade' : '';

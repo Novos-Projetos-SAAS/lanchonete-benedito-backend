@@ -9,6 +9,7 @@ import knex from 'knex';
 import { BASELINE_MIGRATIONS } from '../src/database/migrationGuard.js';
 import { loadSeedDescriptors } from '../src/database/seeds/seedManifest.js';
 import { applySeedDescriptor } from '../src/database/seeds/applySeedDescriptor.js';
+import { cadastrarBebidas } from './cadastrarBebidas.mjs';
 import { resetHomologacaoAdmin } from './homologacaoAdmin.mjs';
 
 const FILE = resolve('.env');
@@ -21,6 +22,7 @@ const isHomologacao = (id) => id?.db === 'neondb' && id.project === PROJECT && i
 const reset = process.argv[2] === '--reset-admin';
 const check = process.argv[2] === '--check';
 const migrate = process.argv[2] === '--migrate';
+const registerDrinks = process.argv[2] === '--catalogo-bebidas';
 const seedWaiter = process.argv[2] === '--seed-garcom';
 const updateSeeds = seedWaiter || process.argv[2] === '--seeds';
 let stage = 'inicializacao';
@@ -48,7 +50,7 @@ function openHomologacaoDb(dbUrl) {
 
 async function main() {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.VERCEL || process.env.CI) throw new HomologacaoError('Comando restrito ao terminal local.');
-  if (process.argv.length > (reset || check || migrate || updateSeeds ? 3 : 2)) throw new HomologacaoError('Argumentos desconhecidos.');
+  if (process.argv.length > (reset || check || migrate || updateSeeds || registerDrinks ? 3 : 2)) throw new HomologacaoError('Argumentos desconhecidos.');
   const mobileOrigin = process.env.HOMOLOGACAO_SITE_URL;
   if (mobileOrigin && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(mobileOrigin)) {
     throw new HomologacaoError('HOMOLOGACAO_SITE_URL deve ser a origem HTTPS do túnel trycloudflare.com, sem barra final.');
@@ -89,6 +91,15 @@ async function main() {
         const after = await db('knex_migrations').orderBy('id').pluck('name');
         if (JSON.stringify(after) !== JSON.stringify(BASELINE_MIGRATIONS)) throw new HomologacaoError('Historico apos migracao divergente.');
         console.log('Migrations pendentes aplicadas apenas ao banco de homologacao. Nenhuma seed executada.');
+      } finally { await db.destroy(); }
+      return;
+    }
+    if (registerDrinks) {
+      stage = 'catalogo de bebidas de homologacao';
+      const db = openHomologacaoDb(dbUrl);
+      try {
+        const registered = await cadastrarBebidas(db);
+        console.log(JSON.stringify(registered, null, 2));
       } finally { await db.destroy(); }
       return;
     }

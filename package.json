@@ -15,6 +15,7 @@
     "db:rollback": "knex migrate:rollback --knexfile knexfile.js",
     "db:seed": "node src/database/seeds/runSeeds.js",
     "db:seed:status": "node src/database/seeds/seedStatus.js",
+    "catalogo:bebidas": "node scripts/cadastrarBebidas.mjs",
     "push:keys": "node scripts/gerarChavesVapid.js",
     "maintenance:dry-run": "node scripts/manutencao.js",
     "maintenance:execute": "node scripts/manutencao.js --execute",
@@ -31,6 +32,7 @@
     "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin",
     "homologacao:check": "node scripts/homologacaoLocal.mjs --check",
     "homologacao:migrate": "node scripts/homologacaoLocal.mjs --migrate",
+    "homologacao:catalogo-bebidas": "node scripts/homologacaoLocal.mjs --catalogo-bebidas",
     "homologacao:seed-garcom": "node scripts/homologacaoLocal.mjs --seed-garcom",
     "homologacao:seeds": "node scripts/homologacaoLocal.mjs --seeds"
   },
