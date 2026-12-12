@@ -62,7 +62,7 @@ async function main() {
     stdio: 'inherit',
     env: { ...os, DOTENV_CONFIG_PATH: ISOLATED_ENV, NODE_ENV: 'development', PORT: '3333', BENEDITO_LOCAL_HOMOLOGACAO: 'true',
       DATABASE_URL: dbUrl, DB_SSL_MODE: 'require', DB_POOL_MAX: '5', JWT_SECRET: randomBytes(48).toString('hex'),
-      ALLOWED_ORIGINS: 'http://127.0.0.1:3000', APP_PUBLIC_URL: 'http://127.0.0.1:3333', COOKIE_SAMESITE: 'lax',
+      ALLOWED_ORIGINS: 'http://localhost:3000', APP_PUBLIC_URL: 'http://localhost:3333', COOKIE_SAMESITE: 'lax',
       PUSH_ENABLED: 'false', R2_ENABLED: 'false', QZ_ENABLED: 'false', TRUST_PROXY: '0' },
   });
   child.on('error', () => { console.error('Nao foi possivel iniciar a API local.'); process.exitCode = 1; });
