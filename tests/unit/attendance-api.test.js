@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { app } from '../../src/app.js';
 import { env } from '../../src/config/env.js';
 import { signValue } from '../../src/utils/crypto.js';
@@ -8,7 +8,9 @@ import { authService } from '../../src/services/authService.js';
 import { tabPaymentService } from '../../src/services/tabPaymentService.js';
 import { tabOrderService } from '../../src/services/tabOrderService.js';
 import { cashService } from '../../src/services/cashService.js';
-afterEach(() => vi.restoreAllMocks());
+const originalSecret = env.JWT_SECRET;
+beforeEach(() => { env.JWT_SECRET = randomBytes(48).toString('hex'); });
+afterEach(() => { env.JWT_SECRET = originalSecret; vi.restoreAllMocks(); });
 const root = '/api/v1/admin';
 const user = permissions => ({ id: '1', nivel: 'atendente', permissoes: permissions });
 const secure = req => {

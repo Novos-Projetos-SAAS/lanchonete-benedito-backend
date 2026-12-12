@@ -14,3 +14,7 @@ Use Node.js 22, branch feat/comandas e o projeto Neon benedito-lanchonete-test (
 O acesso de outros dispositivos e impressora real requer preparação separada. Não exponha a API local na internet.
 
 Os processos continuam vinculados ao loopback IPv4 (127.0.0.1), sem exposição na rede local. Os endereços HTTP do navegador e da API usam localhost.
+
+## Atualização 018 (estornos)
+
+Pare a API e o frontend. Em ambos, atualize feat/comandas com git pull --ff-only. No backend, execute npm ci, npm run homologacao:migrate, npm run homologacao:check e npm run homologacao. O comando migrate aceita exclusivamente o destino de homologação autorizado, confere TLS, o prefixo exato até 017 e as seeds existentes, e aplica somente 018. Se falhar, não tente db:rollback ou db:deploy. No frontend, npm ci e npm run homologacao. Entre novamente se necessário. Não altere DATABASE_URL.
