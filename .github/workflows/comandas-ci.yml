@@ -84,7 +84,7 @@ jobs:
         run: RUN_DB_INTEGRATION=true npm run test:integration
       - name: Concorrencia real em duas conexoes no banco descartavel
         run: RUN_DB_INTEGRATION=true BENEDITO_CI_CONCURRENCY=true npx vitest run tests/integration/concurrency.integration.test.js --config vitest.integration.config.js
-      - name: Ensaio de atualizacao do schema 017 com historico financeiro
+      - name: Ensaio de atualizacao 011 a 018 com historico financeiro
         shell: bash
         run: |
           set -euo pipefail

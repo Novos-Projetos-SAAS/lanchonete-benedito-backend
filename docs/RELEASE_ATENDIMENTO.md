@@ -31,3 +31,5 @@
 6. Se houver inconsistência, interromper novas operações, manter evidências e reconciliar. Não executar rollback destrutivo de migrations financeiras. A restauração de backup pode perder operações posteriores; exigir decisão explícita e conciliação antes de restaurar.
 
 Aprovação final depende dos itens assinalados, evidências e autorização do responsável. Não há deploy, alteração de configuração nem backup de produção realizado por este checklist.
+
+O código da branch main consultado contém migrations 001 a 011. A CI ensaia o avanço 011 → 017 → 018 com registros tradicionais e financeiros sintéticos; isso não comprova o estado do banco de produção nem substitui restaurar e testar uma cópia representativa.
