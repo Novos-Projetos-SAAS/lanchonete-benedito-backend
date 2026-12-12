@@ -5,7 +5,7 @@ import { tabService, assertMutableTab } from './tabService.js';
 import { priceItems } from './orderPricingService.js';
 import { createOnce } from './orderAttempt.js';
 import { sha256, trackingCode } from '../utils/crypto.js';
-import { centsToDecimal, decimalToCents } from '../utils/money.js';
+import { addCents, centsToDecimal, decimalToCents, multiplyCents } from '../utils/money.js';
 import { normalizeText } from '../utils/sanitize.js';
 import { AppError } from '../utils/AppError.js';
 import { orderReleaseService, enqueueDomainEvent } from './orderReleaseService.js';
@@ -92,6 +92,62 @@ export class TabOrderService {
       return { pedido_id: pedidoId, comanda_id: id, status: updated.status, versao_pedido: updated.versao };
     });
     await this.outbox.flush();
+    return result;
+  }
+
+  // Não alterar snapshots: cancelar o lançamento original e criar a parte restante
+  // com preços históricos, em uma única transação. Somente antes da produção/impressão.
+  async cancelItem(id, pedidoId, input, context) {
+    const result = await this.tabs.database.transaction(async (trx) => {
+      const tab = await this.tabs.tab(id, trx, true);
+      assertMutableTab(tab, input.versao);
+      const order = await this.orders.detail(pedidoId, trx, true);
+      if (!order || String(order.comanda_id) !== id) throw new AppError('Pedido nao encontrado na comanda.', 404, 'TAB_ORDER_NOT_FOUND');
+      if (order.versao !== input.versao_pedido) throw new AppError('Pedido alterado.', 409, 'ORDER_VERSION_CONFLICT');
+      if (order.status !== 'PENDENTE' || order.status_pagamento !== 'PENDENTE') throw new AppError('Cancelamento parcial permitido somente antes da producao.', 409, 'TAB_PARTIAL_STATE');
+      const jobs = await trx('impressoes').where({ pedido_id: pedidoId }).select('id').forUpdate();
+      if (jobs.length) throw new AppError('Pedido com impressao registrada. Use o cancelamento completo com ciencia da cozinha.', 409, 'TAB_PARTIAL_PRINTED');
+      const target = order.itens.find(item => String(item.id) === input.item_id);
+      if (!target || input.quantidade < 1 || input.quantidade > target.quantidade) throw new AppError('Quantidade indisponivel para cancelar.', 422, 'TAB_PARTIAL_QUANTITY');
+      const items = order.itens.flatMap(item => {
+        const quantity = item.quantidade - (String(item.id) === input.item_id ? input.quantidade : 0);
+        if (!quantity) return [];
+        return [{
+          produto_id: item.produto_id, produto_nome_snapshot: item.produto_nome_snapshot,
+          categoria_nome_snapshot: item.categoria_nome_snapshot, tipo_produto_snapshot: item.tipo_produto_snapshot,
+          quantidade: quantity, preco_base_snapshot: item.preco_base_snapshot,
+          preco_unitario: item.preco_unitario, subtotal: centsToDecimal(multiplyCents(decimalToCents(item.preco_unitario), quantity)),
+          tipo_pao_id: item.tipo_pao_id, tipo_pao_nome_snapshot: item.tipo_pao_nome_snapshot, acrescimo_pao_snapshot: item.acrescimo_pao_snapshot,
+          observacoes: item.observacoes,
+          adicionais: item.adicionais.map(extra => ({
+            adicional_id: extra.adicional_id, nome_snapshot: extra.nome_snapshot, quantidade_por_unidade: extra.quantidade_por_unidade,
+            preco_unitario_snapshot: extra.preco_unitario_snapshot,
+            subtotal: centsToDecimal(multiplyCents(decimalToCents(extra.preco_unitario_snapshot), extra.quantidade_por_unidade * quantity)),
+          })),
+        }];
+      });
+      if (!items.length) throw new AppError('Para cancelar todos os itens, use Cancelar pedido.', 422, 'TAB_PARTIAL_EMPTY');
+      const total = centsToDecimal(addCents(...items.map(item => decimalToCents(item.subtotal))));
+      const removed = centsToDecimal(multiplyCents(decimalToCents(target.preco_unitario), input.quantidade));
+      if (decimalToCents(order.total) !== addCents(decimalToCents(total), decimalToCents(removed))) throw new AppError('Consumo divergente. Revise o pedido.', 409, 'TAB_TOTAL_MISMATCH');
+      const original = await this.orders.updateOrder(pedidoId, order.versao, { status: 'CANCELADO', motivo_cancelamento: 'Cancelamento parcial: ' + input.motivo, cancelado_em: trx.fn.now() }, trx);
+      if (!original) throw new AppError('Pedido alterado.', 409, 'ORDER_VERSION_CONFLICT');
+      await this.orders.addHistory({ pedido_id: pedidoId, status_anterior: 'PENDENTE', status_novo: 'CANCELADO', usuario_id: context.user.id, origem: 'PAINEL', motivo: input.motivo }, trx);
+      const replacement = await this.orders.insertOrder({
+        comanda_id: id, codigo_acompanhamento: trackingCode(), canal_pedido: 'PAINEL', cliente_nome: order.cliente_nome,
+        cliente_telefone: null, tipo_entrega: 'CONSUMO_LOCAL', metodo_pagamento_id: null, metodo_pagamento_nome_snapshot: null,
+        fluxo_pagamento: 'TRADICIONAL', status: 'PENDENTE', status_pagamento: 'PENDENTE', subtotal: total, total,
+        taxa_entrega: '0.00', desconto: '0.00', precisa_troco: false, observacoes: order.observacoes, criado_por_usuario_id: context.user.id,
+      }, trx);
+      await this.orders.insertItems(replacement.id, items, trx);
+      await this.orders.addHistory({ pedido_id: replacement.id, status_anterior: null, status_novo: 'PENDENTE', usuario_id: context.user.id, origem: 'PAINEL', motivo: 'Saldo do pedido #' + pedidoId }, trx);
+      const updated = await this.recalculate(tab, trx);
+      await this.audit.record(trx, context, 'comanda', id, 'CANCELAR_ITEM', { pedido_id: pedidoId, novo_pedido_id: replacement.id, item_id: input.item_id, quantidade: input.quantidade, valor_cancelado: removed, motivo: input.motivo, total_comanda: updated.total });
+      await this.release.release(trx, replacement, null);
+      return { pedido_id: pedidoId, novo_pedido_id: replacement.id, total_comanda: updated.total, versao: updated.versao };
+    });
+    await this.outbox.flush();
+    domainEvents.emit('atendimento_atualizado', { comanda_id: id });
     return result;
   }
 

@@ -37,3 +37,5 @@ export const tabCloseSchema = z.object({
   chave: z.uuidv4(), versao: version,
   pagamentos: z.array(z.object({ metodo_pagamento_id: id, valor: paymentAmount, valor_entregue: paymentAmount.optional() }).strict()).min(1).max(20),
 }).strict();
+
+export const tabItemCancelSchema = z.object({ versao: version, versao_pedido: version, item_id: id, quantidade: z.number().int().min(1).max(50), motivo: text(500) }).strict();

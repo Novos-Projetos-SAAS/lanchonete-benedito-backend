@@ -10,5 +10,6 @@ export const tabOrderController = {
     const data = await tabOrderService.create(req.params.id, req.body, requestAuditContext(req));
     return success(res, data, data.idempotent_replay ? 200 : 201);
   },
+  async cancelItem(req, res) { return success(res, await tabOrderService.cancelItem(req.params.id, req.params.pedidoId, req.body, requestAuditContext(req))); },
   async cancel(req, res) { return success(res, await tabOrderService.cancel(req.params.id, req.params.pedidoId, req.body, requestAuditContext(req))); },
 };
