@@ -9,11 +9,15 @@ import { randomToken, sha256 } from '../utils/crypto.js';
 import { sanitizeAuditPayload } from '../utils/sanitize.js';
 import { formatHtmlReceipt, formatTextReceipt } from '../printing/receiptFormatter.js';
 import { applyOperationalFilter, assertOperationalRelease } from '../payments/orderPaymentPolicy.js';
+import { firstPrintKey, kitchenPrintState } from '../printing/kitchenPrintState.js';
+import { tabService } from './tabService.js';
+import { domainEvents } from '../realtime/domainEvents.js';
 
 export function filterOperationalPrintJobs(query, trx) {
   return query.where((eligible) => eligible
     .where((test) => test.where({ tipo: 'TESTE' }).whereNull('pedido_id'))
-    .orWhereExists(applyOperationalFilter(trx('pedidos').select(trx.raw('1')).whereRaw('pedidos.id = impressoes.pedido_id'))));
+    .orWhereExists(applyOperationalFilter(trx('pedidos').select(trx.raw('1')).whereRaw('pedidos.id = impressoes.pedido_id'))
+      .where((order) => order.whereNull('pedidos.comanda_id').orWhereNot('pedidos.status', 'CANCELADO'))));
 }
 
 export async function lockPrintOrder(trx, job, { skipLocked = false, requireRelease = true } = {}) {
@@ -74,10 +78,55 @@ export class PrintingService {
   async receipt(orderId, format) {
     const order = await this.orders.detail(orderId);
     if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+    if (order.comanda_id != null) throw new AppError('Impressao de consumo local ainda nao habilitada.', 409, 'TAB_PRINT_NOT_ENABLED');
     assertOperationalRelease(order);
     if (format === 'html') return { contentType: 'text/html; charset=utf-8', content: formatHtmlReceipt(order) };
     if (format !== 'texto') throw new AppError('Formato deve ser texto ou html.', 422, 'INVALID_RECEIPT_FORMAT');
     return { contentType: 'text/plain; charset=utf-8', content: formatTextReceipt(order) };
+  }
+
+  async chooseKitchenPrint(tabId, orderId, imprimir, context) {
+    const result = await this.dbProvider().transaction(async (trx) => {
+      // O bloqueio do pedido serializa as escolhas do garçom e do admin.
+      const order = await this.orders.detail(orderId, trx, true);
+      if (!order?.comanda_id || String(order.comanda_id) !== tabId) {
+        throw new AppError('Pedido nao encontrado na comanda.', 404, 'TAB_ORDER_NOT_FOUND');
+      }
+      const dedupKey = firstPrintKey(order.id);
+      const existing = await trx('impressoes').where({ dedup_key: dedupKey }).first('status', 'resultado');
+      if (existing || order.impressao_cozinha_dispensada_em) {
+        if (Boolean(existing) !== imprimir) {
+          throw new AppError('A escolha de impressão deste pedido já foi registrada.', 409, 'KITCHEN_PRINT_ALREADY_DECIDED');
+        }
+        return { impressao_cozinha: kitchenPrintState(order, existing), idempotent_replay: true };
+      }
+      if (!['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA'].includes(order.status)) {
+        throw new AppError('O pedido saiu da fila da cozinha.', 409, 'KITCHEN_PRINT_ORDER_INACTIVE');
+      }
+      assertOperationalRelease(order);
+      if (!imprimir) {
+        await trx('pedidos').where({ id: order.id }).update({ impressao_cozinha_dispensada_em: trx.fn.now() });
+        await tabService.record(trx, context, 'comanda', tabId, 'DISPENSAR_IMPRESSAO', { pedido_id: order.id });
+        return { impressao_cozinha: 'DISPENSADA' };
+      }
+
+      const config = await trx('configuracoes_loja').first('metodo_impressao', 'nome_impressora');
+      const destination = config?.metodo_impressao;
+      const legacyReady = destination === 'AGENTE_LEGADO' && env.PRINT_AGENT_TOKEN && config.nome_impressora;
+      if (destination !== 'ANDROID_BLUETOOTH' && !legacyReady) {
+        throw new AppError('A impressora da cozinha ainda não está configurada.', 503, 'KITCHEN_PRINTER_UNAVAILABLE');
+      }
+      const table = await trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').where('c.id', tabId).first('m.numero as mesa_numero');
+      const [job] = await trx('impressoes').insert({
+        pedido_id: order.id, tipo: 'COMANDA', origem: 'MANUAL', destino: destination, status: 'PENDENTE',
+        dedup_key: dedupKey, disponivel_em: trx.fn.now(), solicitado_por_usuario_id: context.user.id,
+        payload_snapshot: { ...order, mesa_numero_lancamento: table?.mesa_numero ?? null },
+      }).returning('id');
+      await tabService.record(trx, context, 'comanda', tabId, 'SOLICITAR_IMPRESSAO', { pedido_id: order.id, impressao_id: job.id });
+      return { impressao_cozinha: 'NA_FILA' };
+    });
+    if (!result.idempotent_replay) domainEvents.emit('atendimento_atualizado', { comanda_id: tabId });
+    return result;
   }
 
   async request(orderId, context, idempotencyKey) {
@@ -88,6 +137,7 @@ export class PrintingService {
     return db.transaction(async (trx) => {
       const order = await this.orders.detail(orderId, trx, true);
       if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+      if (order.comanda_id != null) throw new AppError('Impressao de consumo local ainda nao habilitada.', 409, 'TAB_PRINT_NOT_ENABLED');
       assertOperationalRelease(order);
       const config = await trx('configuracoes_loja').first('metodo_impressao');
       const destination = config?.metodo_impressao === 'ANDROID_BLUETOOTH' ? 'ANDROID_BLUETOOTH' : 'AGENTE_LEGADO';

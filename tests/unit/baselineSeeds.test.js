@@ -14,6 +14,12 @@ describe('seeds da base Castro Pires', () => {
       '005_admin_inicial.js',
       '006_imagens_cardapio_castro_pires.js',
       '007_imagens_bebidas_castro_pires.js',
+      '007_atendimento_permissoes.js',
+      '008_comandas_pedidos_permissoes.js',
+      '009_comandas_producao_permissoes.js',
+      '010_comandas_financeiro_permissoes.js',
+      '011_caixa_permissoes.js',
+      '012_garcom.js',
     ]);
   });
 

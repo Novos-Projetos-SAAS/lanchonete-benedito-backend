@@ -10,6 +10,16 @@ export const BASELINE_MIGRATIONS = Object.freeze([
   '009_infinitepay_processamento.js',
   '010_relatorios.js',
   '011_comanda_pendente.js',
+  '012_mesas_comandas.js',
+  '013_pedidos_consumo_local.js',
+  '014_producao_consumo_local.js',
+  '015_comandas_recebimentos.js',
+  '016_caixa_movimentos.js',
+  '017_atendimento_integridade.js',
+  '018_comandas_estornos.js',
+  '019_pizza_dois_sabores.js',
+  '020_impressao_cozinha_opcional.js',
+  '021_permitir_dispensa_impressao_cozinha.js',
 ]);
 
 async function readHistory(db) {

@@ -1,6 +1,6 @@
 import { matchesSeedChecksum } from './seeds/seedChecksum.js';
 import { BASELINE_MIGRATIONS } from './migrationGuard.js';
-import { seedFiles } from './seeds/seedManifest.js';
+import { BEVERAGE_IMAGES_SEED, seedFiles } from './seeds/seedManifest.js';
 
 export const EXPECTED_MIGRATION_TOTAL = BASELINE_MIGRATIONS.length;
 export const EXPECTED_SEED_TOTAL = seedFiles.length;
@@ -17,9 +17,25 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
   8: ['infinitepay_credenciais', 'infinitepay_configuracoes', 'infinitepay_tentativas', 'infinitepay_transacoes', 'infinitepay_confirmacoes'],
   9: ['infinitepay_inbox', 'eventos_outbox'],
   10: ['catalogo_relatorios'],
+  12: ['mesas', 'comandas', 'comandas_historico'],
+  15: ['comandas_fechamentos', 'comandas_pagamentos'],
+  16: ['caixas', 'caixa_movimentos'],
+  18: ['comandas_estornos'],
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  { migration: 20, table: 'pedidos', column: 'impressao_cozinha_dispensada_em' },
+  ...['segundo_sabor_id', 'segundo_sabor_nome_snapshot'].map((column) => ({ migration: 19, table: 'itens_pedido', column })),
+  ...['comanda_id', 'chave', 'caixa_id', 'usuario_id', 'total', 'motivo', 'estornado_em'].map(column => ({ migration: 18, table: 'comandas_estornos', column })),
+  { migration: 17, table: 'pedidos', column: 'comanda_lancamento_xid' },
+  ...['status', 'saldo_inicial', 'dinheiro_esperado', 'dinheiro_contado', 'diferenca'].map((column) => ({ migration: 16, table: 'caixas', column })),
+  ...['caixa_id', 'chave', 'tipo', 'origem', 'valor', 'metodo'].map((column) => ({ migration: 16, table: 'caixa_movimentos', column })),
+  ...['chave', 'payload_hash', 'total', 'usuario_id', 'recebido_em'].map((column) => ({ migration: 15, table: 'comandas_fechamentos', column })),
+  ...['comanda_id', 'metodo_pagamento_id', 'valor', 'valor_entregue', 'troco'].map((column) => ({ migration: 15, table: 'comandas_pagamentos', column })),
+  { migration: 13, table: 'pedidos', column: 'comanda_id' },
+  ...['numero', 'ativo'].map((column) => ({ migration: 12, table: 'mesas', column })),
+  ...['mesa_id', 'status', 'versao', 'total', 'aberto_por_usuario_id', 'fechado_por_usuario_id', 'aberto_em', 'fechado_em', 'motivo_cancelamento'].map((column) => ({ migration: 12, table: 'comandas', column })),
+  ...['comanda_id', 'usuario_id', 'acao', 'dados'].map((column) => ({ migration: 12, table: 'comandas_historico', column })),
   ...['tipo_pao_id', 'tipo_pao_nome_snapshot', 'acrescimo_pao_snapshot'].map((column) => ({ migration: 4, table: 'itens_pedido', column })),
   { migration: 2, table: 'configuracoes_loja', column: 'modo_operacao' },
   ...['codigo', 'filtros_config', 'colunas_config', 'limite_linhas', 'ativo'].map((column) => ({ migration: 10, table: 'catalogo_relatorios', column })),
@@ -39,6 +55,12 @@ const SCHEMA_COLUMNS = Object.freeze([
 ]);
 
 const SCHEMA_INDEXES = Object.freeze([
+  { migration: 19, name: 'itens_pedido_segundo_sabor_idx' },
+  ...['caixas_um_aberto_idx', 'caixa_movimentos_caixa_idx', 'caixa_movimentos_data_idx'].map((name) => ({ migration: 16, name })),
+  { migration: 15, name: 'comandas_fechamentos_recebido_idx' },
+  { migration: 14, name: 'pedidos_cozinha_local_idx' },
+  { migration: 13, name: 'pedidos_comanda_id_idx' },
+  { migration: 12, name: 'comandas_mesa_ativa_unique' },
   { migration: 10, name: 'catalogo_relatorios_codigo_unique' },
   { migration: 6, name: 'impressoes_destino_fila_idx' },
   { migration: 6, name: 'impressoes_dedup_key_unique' },
@@ -95,13 +117,20 @@ export function validateLocalMigrationNames(names, expectedTotal = EXPECTED_MIGR
 }
 
 export function validateLocalSeedDescriptors(descriptors, expectedTotal = EXPECTED_SEED_TOTAL) {
-    const files = descriptors.map((descriptor) => descriptor?.file);
-    assertSequentialFiles(files, { total: expectedTotal, kind: 'seed', numberOf: seedNumber });
-    const sorted = [...descriptors].sort((left, right) => seedNumber(left.file) - seedNumber(right.file));
-    if (sorted.some((descriptor) => !/^[0-9a-f]{64}$/i.test(descriptor?.checksum ?? ''))) {
+    const beverages = descriptors.find((item) => item?.file === BEVERAGE_IMAGES_SEED);
+    const ordered = descriptors.filter((item) => item?.file !== BEVERAGE_IMAGES_SEED);
+    assertSequentialFiles(ordered.map((item) => item?.file), {
+      total: expectedTotal - Number(Boolean(beverages)), kind: 'seed', numberOf: seedNumber,
+    });
+    if (ordered.length + Number(Boolean(beverages)) !== descriptors.length) {
+      throw new TestIntegrityError('Manifesto local de seeds contem arquivo duplicado.', 'SEED_LOCAL_DUPLICATE');
+    }
+    if (descriptors.some((descriptor) => !/^[0-9a-f]{64}$/i.test(descriptor?.checksum ?? ''))) {
         throw new TestIntegrityError('Manifesto local de seeds possui checksum ausente ou invalido.', 'SEED_LOCAL_CHECKSUM_INVALID');
     }
-    return sorted;
+    ordered.sort((left, right) => seedNumber(left.file) - seedNumber(right.file));
+    if (beverages) ordered.splice(6, 0, beverages);
+    return ordered;
 }
 
 function assertLock(lock, appliedCount) {
@@ -167,20 +196,25 @@ export function inspectSeedHistory(appliedRows, descriptors, options = {}) {
   if (extra.length) {
     throw new TestIntegrityError('Controle de seeds contem arquivo desconhecido.', 'SEED_HISTORY_UNKNOWN', { extra });
   }
-  const expectedPrefix = localFiles.slice(0, names.length);
-  if (JSON.stringify(names) !== JSON.stringify(expectedPrefix)) {
+  // O catálogo de bebidas saiu na main antes das comandas. A homologação
+  // aplicou os seeds de atendimento primeiro e pode receber as bebidas depois.
+  const coreNames = names.filter((name) => name !== BEVERAGE_IMAGES_SEED);
+  const expectedPrefix = localFiles.filter((name) => name !== BEVERAGE_IMAGES_SEED).slice(0, coreNames.length);
+  const beveragesPosition = names.indexOf(BEVERAGE_IMAGES_SEED);
+  if (JSON.stringify(coreNames) !== JSON.stringify(expectedPrefix) || (beveragesPosition >= 0 && beveragesPosition < 6)) {
     throw new TestIntegrityError('Seeds aplicados nao formam prefixo exato do manifesto.', 'SEED_HISTORY_NOT_PREFIX', { expectedPrefix, actual: names });
   }
-  for (let index = 0; index < rows.length; index += 1) {
-    if (!matchesSeedChecksum(local[index], rows[index].checksum_sha256)) {
-      throw new TestIntegrityError('Checksum de seed aplicado diverge do manifesto versionado.', 'SEED_CHECKSUM_MISMATCH', { seed: names[index] });
+  const byName = new Map(local.map((descriptor) => [descriptor.file, descriptor]));
+  for (const row of rows) {
+    if (!matchesSeedChecksum(byName.get(row.nome_arquivo), row.checksum_sha256)) {
+      throw new TestIntegrityError('Checksum de seed aplicado diverge do manifesto versionado.', 'SEED_CHECKSUM_MISMATCH', { seed: row.nome_arquivo });
     }
   }
   return {
     applied: names.length,
     total: local.length,
     complete: names.length === local.length,
-    pending: localFiles.slice(names.length),
+    pending: localFiles.filter((name) => !names.includes(name)),
     names,
   };
 }
@@ -206,7 +240,8 @@ export function classifyTestDatabase({ tableNames, migrations, seeds }) {
     const missing = expected.filter((table) => !actualSet.has(table));
     const unknown = actual.filter((table) => !expectedSet.has(table));
     // As cinco seeds já eram válidas antes da correção do gatilho de impressão.
-    const stageMismatch = seeds.applied > 0 && migrations.applied < 10;
+    const appliedBaseSeeds = seeds.applied - Number(seeds.names?.includes(BEVERAGE_IMAGES_SEED) ?? false);
+    const stageMismatch = (appliedBaseSeeds > 0 && migrations.applied < 10) || (appliedBaseSeeds >= 6 && migrations.applied < 11) || (appliedBaseSeeds >= 7 && migrations.applied < 12) || (appliedBaseSeeds >= 8 && migrations.applied < 13) || (appliedBaseSeeds >= 9 && migrations.applied < 14) || (appliedBaseSeeds >= 10 && migrations.applied < 15) || (appliedBaseSeeds >= 11 && migrations.applied < 16) || (appliedBaseSeeds >= 12 && migrations.applied < 18);
     if (missing.length || unknown.length || stageMismatch) {
         return { state: 'TEST_INSEGURO', missing, unknown, stage_mismatch: stageMismatch };
     }

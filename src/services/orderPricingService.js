@@ -3,6 +3,14 @@ import { addCents, centsToDecimal, decimalToCents, multiplyCents } from '../util
 import { normalizeText } from '../utils/sanitize.js';
 
 const sameId = (left, right) => String(left) === String(right);
+const available = (product) => product?.ativo && product.disponivel_hoje && !product.deletado_em
+  && product.categoria_ativa && !product.categoria_deletada_em && product.preco_base != null;
+
+export function pricingProductIds(items) {
+  return [...new Set(items.flatMap(({ produto_id, segundo_sabor_id }) =>
+    segundo_sabor_id ? [produto_id, segundo_sabor_id] : [produto_id],
+  ))];
+}
 
 export function normalizePhone(value) {
   const digits = String(value).replace(/\D/g, '');
@@ -16,10 +24,44 @@ export function priceOrder(input, catalog, storeConfig) {
   }
   if (input.tipo_entrega === 'RETIRADA' && input.endereco) throw new AppError('Endereco nao deve ser enviado para retirada.', 422, 'ADDRESS_NOT_ALLOWED');
   if (!catalog.paymentMethod) throw new AppError('Metodo de pagamento indisponivel.', 422, 'PAYMENT_METHOD_UNAVAILABLE');
-  const snapshots = input.itens.map((requested) => {
+  const { items, subtotalCents } = priceItems(input.itens, catalog);
+  const deliveryCents = input.tipo_entrega === 'ENTREGA' ? decimalToCents(storeConfig.taxa_entrega, 'taxa de entrega') : 0;
+  const totalCents = addCents(subtotalCents, deliveryCents);
+  let changeFor = null;
+  let changeAmount = null;
+  if (input.precisa_troco) {
+    if (catalog.paymentMethod.codigo !== 'DINHEIRO') throw new AppError('Troco permitido somente para pagamento em dinheiro.', 422, 'CHANGE_NOT_ALLOWED');
+    const requestedChange = decimalToCents(input.troco_para, 'troco_para');
+    if (requestedChange == null || requestedChange <= totalCents) throw new AppError('troco_para deve ser maior que o total.', 422, 'INVALID_CHANGE');
+    changeFor = centsToDecimal(requestedChange);
+    changeAmount = centsToDecimal(requestedChange - totalCents);
+  } else if (input.troco_para != null) {
+    throw new AppError('Nao informe troco_para sem solicitar troco.', 422, 'INVALID_CHANGE');
+  }
+  return {
+    items,
+    subtotal: centsToDecimal(subtotalCents),
+    deliveryFee: centsToDecimal(deliveryCents),
+    discount: '0.00',
+    total: centsToDecimal(totalCents),
+    changeFor,
+    changeAmount,
+    paymentMethod: catalog.paymentMethod,
+  };
+}
+
+export function priceItems(itens, catalog) {
+  const snapshots = itens.map((requested) => {
     const product = catalog.products.find((item) => sameId(item.id, requested.produto_id));
-    if (!product || !product.ativo || !product.disponivel_hoje || product.deletado_em || !product.categoria_ativa || product.categoria_deletada_em || product.preco_base == null) {
+    if (!available(product)) {
       throw new AppError(`Produto ${requested.produto_id} indisponivel.`, 422, 'PRODUCT_UNAVAILABLE');
+    }
+    const secondFlavor = requested.segundo_sabor_id
+      ? catalog.products.find((item) => sameId(item.id, requested.segundo_sabor_id))
+      : null;
+    if (requested.segundo_sabor_id && (!available(secondFlavor) || product.tipo !== 'PIZZA' || secondFlavor.tipo !== 'PIZZA'
+      || sameId(product.id, secondFlavor.id) || !sameId(product.categoria_id, secondFlavor.categoria_id))) {
+      throw new AppError('Escolha outro sabor de pizza disponível da mesma categoria.', 422, 'INVALID_PIZZA_FLAVOR');
     }
     const breads = (catalog.breads ?? []).filter((item) => sameId(item.produto_id, product.id) && item.ativo && item.vinculo_ativo && item.acrescimo != null);
     const bread = breads.find((item) => sameId(item.id, requested.tipo_pao_id));
@@ -45,13 +87,17 @@ export function priceOrder(input, catalog, storeConfig) {
         centsPerProduct: multiplyCents(unitCents, requestedExtra.quantidade),
       };
     });
-    const baseCents = decimalToCents(product.preco_base, 'preco do produto');
+    const firstPrice = decimalToCents(product.preco_base, 'preco do produto');
+    const baseCents = secondFlavor
+      ? Math.round((firstPrice + decimalToCents(secondFlavor.preco_base, 'preco do segundo sabor')) / 2)
+      : firstPrice;
     const breadCents = bread ? decimalToCents(bread.acrescimo, 'acréscimo do pão') : 0;
     const unitCents = addCents(baseCents, breadCents, ...extras.map((extra) => extra.centsPerProduct));
     const subtotalCents = multiplyCents(unitCents, requested.quantidade);
     return {
       produto_id: product.id,
       produto_nome_snapshot: product.nome,
+      ...(secondFlavor && { segundo_sabor_id: secondFlavor.id, segundo_sabor_nome_snapshot: secondFlavor.nome }),
       categoria_nome_snapshot: product.categoria_nome,
       tipo_produto_snapshot: product.tipo,
       quantidade: requested.quantidade,
@@ -69,27 +115,5 @@ export function priceOrder(input, catalog, storeConfig) {
     };
   });
   const subtotalCents = addCents(...snapshots.map((item) => item.subtotalCents));
-  const deliveryCents = input.tipo_entrega === 'ENTREGA' ? decimalToCents(storeConfig.taxa_entrega, 'taxa de entrega') : 0;
-  const totalCents = addCents(subtotalCents, deliveryCents);
-  let changeFor = null;
-  let changeAmount = null;
-  if (input.precisa_troco) {
-    if (catalog.paymentMethod.codigo !== 'DINHEIRO') throw new AppError('Troco permitido somente para pagamento em dinheiro.', 422, 'CHANGE_NOT_ALLOWED');
-    const requestedChange = decimalToCents(input.troco_para, 'troco_para');
-    if (requestedChange == null || requestedChange <= totalCents) throw new AppError('troco_para deve ser maior que o total.', 422, 'INVALID_CHANGE');
-    changeFor = centsToDecimal(requestedChange);
-    changeAmount = centsToDecimal(requestedChange - totalCents);
-  } else if (input.troco_para != null) {
-    throw new AppError('Nao informe troco_para sem solicitar troco.', 422, 'INVALID_CHANGE');
-  }
-  return {
-    items: snapshots.map(({ subtotalCents: _, ...item }) => item),
-    subtotal: centsToDecimal(subtotalCents),
-    deliveryFee: centsToDecimal(deliveryCents),
-    discount: '0.00',
-    total: centsToDecimal(totalCents),
-    changeFor,
-    changeAmount,
-    paymentMethod: catalog.paymentMethod,
-  };
+  return { items: snapshots.map(({ subtotalCents: _, ...item }) => item), subtotalCents };
 }

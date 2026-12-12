@@ -11,6 +11,7 @@ import { auditService } from './auditService.js';
 import { decimalToCents, addCents, multiplyCents } from '../utils/money.js';
 import { stableHash } from '../utils/crypto.js';
 import { AppError } from '../utils/AppError.js';
+import { orderItemName } from '../utils/orderItemName.js';
 
 function checkoutPhone(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
@@ -23,7 +24,7 @@ function checkoutItems(order, priced) {
   const products = priced.items.map((item) => ({
     quantity: item.quantidade,
     price: decimalToCents(item.preco_unitario),
-    description: [item.produto_nome_snapshot, ...(item.adicionais ?? []).map((extra) => `Adicional: ${extra.quantidade_por_unidade}x ${extra.nome_snapshot}`), item.observacoes].filter(Boolean).join(' - '),
+    description: [orderItemName(item), ...(item.adicionais ?? []).map((extra) => `Adicional: ${extra.quantidade_por_unidade}x ${extra.nome_snapshot}`), item.observacoes].filter(Boolean).join(' - '),
   }));
   let subtotal = addCents(...products.map((item) => multiplyCents(item.price, item.quantity)));
   let discount = decimalToCents(order.desconto) ?? 0;

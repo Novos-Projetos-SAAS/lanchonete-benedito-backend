@@ -26,7 +26,13 @@
     "lint": "eslint .",
     "check": "npm run lint && npm run test:unit",
     "db:deploy": "npm run db:migrate && npm run db:seed",
-    "check:source": "node scripts/verifyFreshInstall.mjs"
+    "check:source": "node scripts/verifyFreshInstall.mjs",
+    "homologacao": "node scripts/homologacaoLocal.mjs",
+    "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin",
+    "homologacao:check": "node scripts/homologacaoLocal.mjs --check",
+    "homologacao:migrate": "node scripts/homologacaoLocal.mjs --migrate",
+    "homologacao:seed-garcom": "node scripts/homologacaoLocal.mjs --seed-garcom",
+    "homologacao:seeds": "node scripts/homologacaoLocal.mjs --seeds"
   },
   "overrides": {
     "minimatch": "^11.0.8",

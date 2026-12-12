@@ -18,7 +18,7 @@ attachSocket(server);
 startPushWorker();
 startInfinitepayWorkers();
 
-server.listen(env.PORT, () => logger.info({ port: env.PORT }, 'API iniciada'));
+server.listen(env.PORT, env.NODE_ENV !== 'production' && process.env.BENEDITO_LOCAL_HOMOLOGACAO === 'true' ? '127.0.0.1' : undefined, () => logger.info({ port: env.PORT }, 'API iniciada'));
 
 async function shutdown(signal) {
   logger.info({ signal }, 'Encerrando API');

@@ -75,7 +75,7 @@ describe('seguranca, RBAC e seeds', () => {
   it('revalidacao desconecta sessao revogada e aceita reconexao valida', async () => {
     const socket = {
       data: { accessToken: 'token', user: { id: 9 } },
-      leave: vi.fn(), disconnect: vi.fn(),
+      join: vi.fn(), leave: vi.fn(), disconnect: vi.fn(),
     };
     const auth = vi.spyOn(authService, 'authenticate').mockRejectedValueOnce(new Error('revogada'));
     await expect(revalidateAdminSocket(socket)).resolves.toBe(false);
@@ -83,6 +83,12 @@ describe('seguranca, RBAC e seeds', () => {
     auth.mockResolvedValueOnce({ id: 9, nivel: 'atendente', permissoes: ['pedidos.listar'], sessionId: 's' });
     await expect(revalidateAdminSocket(socket)).resolves.toBe(true);
     expect(socket.data.user.sessionId).toBe('s');
+    expect(socket.join).toHaveBeenCalledWith('pedidos');
+    expect(socket.leave).toHaveBeenCalledWith('atendimento');
+    auth.mockResolvedValueOnce({ id: 9, nivel: 'atendente', permissoes: ['comandas.listar'], sessionId: 's' });
+    await expect(revalidateAdminSocket(socket)).resolves.toBe(true);
+    expect(socket.join).toHaveBeenCalledWith('atendimento');
+    expect(socket.leave).toHaveBeenCalledWith('pedidos');
     auth.mockRestore();
   });
   it('revalida periodicamente e no vencimento do JWT com timers controlados', async () => {

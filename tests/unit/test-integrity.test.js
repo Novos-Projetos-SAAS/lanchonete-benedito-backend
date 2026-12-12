@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASELINE_MIGRATIONS as migrationNames } from '../../src/database/migrationGuard.js';
-import { seedFiles } from '../../src/database/seeds/seedManifest.js';
+import { BEVERAGE_IMAGES_SEED, seedFiles } from '../../src/database/seeds/seedManifest.js';
 import {
     MIGRATION_CHECKSUM_UNVERIFIABLE,
     assertExactAuthorization,
@@ -49,10 +49,26 @@ describe('integridade offline de TEST', () => {
         expect(() => inspectMigrationHistory(rows, migrationNames, { lock, trustedChecksums: { [rows[0].name]: 'outro' } })).toThrow(expect.objectContaining({ code: 'MIGRATION_CHECKSUM_MISMATCH' }));
     });
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])('aceita %i seeds somente como prefixo com checksum', (count) => {
+  it.each(Array.from({ length: seedFiles.length + 1 }, (_, index) => index))('aceita %i seeds somente como prefixo com checksum', (count) => {
     const result = inspectSeedHistory(seedRows(count), descriptors);
     expect(result.applied).toBe(count);
     expect(result.pending).toEqual(descriptors.slice(count).map((item) => item.file));
+  });
+
+  it('preserva a seed de bebidas da main e a ordem de atendimento da homologacao', () => {
+    const main = inspectSeedHistory(seedRows(7), descriptors);
+    expect(main.pending[0]).toBe('007_atendimento_permissoes.js');
+    const all = seedRows(seedFiles.length);
+    const history = all.filter((row) => row.nome_arquivo !== BEVERAGE_IMAGES_SEED);
+    const beverages = all.find((row) => row.nome_arquivo === BEVERAGE_IMAGES_SEED);
+    expect(inspectSeedHistory(history, descriptors).pending).toEqual([BEVERAGE_IMAGES_SEED]);
+    expect(inspectSeedHistory([...history, beverages], descriptors).complete).toBe(true);
+    expect(() => inspectSeedHistory([beverages, ...history], descriptors)).toThrow(expect.objectContaining({ code: 'SEED_HISTORY_NOT_PREFIX' }));
+    expect(() => inspectSeedHistory([...history, { ...beverages, checksum_sha256: 'f'.repeat(64) }], descriptors))
+      .toThrow(expect.objectContaining({ code: 'SEED_CHECKSUM_MISMATCH' }));
+    const migrations = inspectMigrationHistory(migrationRows(11), migrationNames, { lock });
+    expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(11), migrations, seeds: main }).state)
+      .toBe('TEST_PREFIXO_ATUALIZAVEL');
   });
 
     it('bloqueia seed alterado, desconhecido, duplicado e fora de ordem', () => {
@@ -70,12 +86,35 @@ describe('integridade offline de TEST', () => {
     [10, 0, 'TEST_PREFIXO_ATUALIZAVEL'],
     [10, 4, 'TEST_PREFIXO_ATUALIZAVEL'],
     [10, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [10, 6, 'TEST_INSEGURO'],
     [11, 5, 'TEST_PREFIXO_ATUALIZAVEL'],
     [11, 6, 'TEST_PREFIXO_ATUALIZAVEL'],
-    [11, 7, 'TEST_COMPLETO'],
-  ])('classifica schema com %i migrations e %i seeds como %s', (migrationCount, seedCount, state) => {
+    [11, 7, 'TEST_INSEGURO'],
+    [12, 6, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [12, 7, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [12, 8, 'TEST_INSEGURO'],
+    [13, 7, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [13, 8, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [13, 9, 'TEST_INSEGURO'],
+    [14, 8, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [14, 9, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [14, 10, 'TEST_INSEGURO'],
+    [15, 9, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [15, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [15, 11, 'TEST_INSEGURO'],
+    [16, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [16, 11, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [17, 10, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [17, 11, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [17, 12, 'TEST_INSEGURO'],
+    [18, 11, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [18, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [19, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [20, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
+    [21, 12, 'TEST_PREFIXO_ATUALIZAVEL'],
+  ])('classifica schema com %i migrations e %i seeds de base como %s', (migrationCount, seedCount, state) => {
     const migrations = inspectMigrationHistory(migrationRows(migrationCount), migrationNames, { lock: migrationCount ? lock : null });
-    const seeds = inspectSeedHistory(seedRows(seedCount), descriptors);
+    const seeds = inspectSeedHistory(seedRows(seedFiles.length).filter((row) => row.nome_arquivo !== BEVERAGE_IMAGES_SEED).slice(0, seedCount), descriptors);
     expect(classifyTestDatabase({ tableNames: expectedTablesForMigrationCount(migrationCount), migrations, seeds }).state).toBe(state);
   });
 

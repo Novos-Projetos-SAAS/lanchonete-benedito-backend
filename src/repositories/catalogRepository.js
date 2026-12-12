@@ -103,7 +103,7 @@ export class CatalogRepository {
     // Uma transaction do Knex usa um unico client pg; consultas simultaneas no
     // mesmo client serao rejeitadas no pg 9. Mantenha esta leitura sequencial.
     const additionals = await trx('produto_adicionais as pa').join('adicionais as a', 'a.id', 'pa.adicional_id').whereIn('pa.produto_id', productIds).select('pa.produto_id', 'pa.ativo as vinculo_ativo', 'pa.max_quantidade_por_item', 'a.*');
-    const paymentMethod = await trx('metodos_pagamento').where({ id: paymentMethodId, ativo: true }).first();
+    const paymentMethod = paymentMethodId == null ? null : await trx('metodos_pagamento').where({ id: paymentMethodId, ativo: true }).first();
     const breads = await this.breadsByProducts(productIds, trx)
       .select('pt.produto_id', 'pt.ativo as vinculo_ativo', 't.id', 't.nome', 't.ativo', 't.acrescimo');
     return { products, breads, additionals, paymentMethod };

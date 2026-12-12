@@ -17,7 +17,7 @@ const [migrationNames, seedNames, descriptors] = await Promise.all([
 
 validateLocalMigrationNames(migrationNames);
 validateLocalSeedDescriptors(descriptors);
-if (JSON.stringify(seedNames) !== JSON.stringify(seedFiles)) {
+if (JSON.stringify(seedNames) !== JSON.stringify([...seedFiles].sort())) {
   throw new Error('Os arquivos de seed devem corresponder exatamente ao manifesto ativo.');
 }
 for (const { file, url } of descriptors) {

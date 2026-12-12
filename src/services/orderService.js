@@ -8,7 +8,7 @@ import { orderReleaseService } from './orderReleaseService.js';
 import { domainOutboxService } from './domainOutboxService.js';
 import { assertOperationalRelease, assertTraditionalPayment, deriveOnlinePolicy, isOperationallyReleased } from '../payments/orderPaymentPolicy.js';
 import { storeService } from './storeService.js';
-import { priceOrder, normalizePhone } from './orderPricingService.js';
+import { priceOrder, normalizePhone, pricingProductIds } from './orderPricingService.js';
 import { AppError } from '../utils/AppError.js';
 import { trackingCode } from '../utils/crypto.js';
 import { normalizeText } from '../utils/sanitize.js';
@@ -83,7 +83,7 @@ export class OrderService {
   async persist(trx, input, channel, userId, context) {
     const operational = await storeService.status({ trx, lock: true });
     assertStoreAccepting(operational, channel);
-    const productIds = [...new Set(input.itens.map((item) => item.produto_id))];
+    const productIds = pricingProductIds(input.itens);
     const catalog = await this.catalog.catalogForPricing(productIds, input.metodo_pagamento_id, trx);
     const priced = priceOrder(input, catalog, operational.config);
     const paymentConfig = channel === 'WEB' ? await this.payments.configuration(trx) : null;
@@ -126,7 +126,7 @@ export class OrderService {
   }
 
   async track(code) {
-    const order = await this.orders.database('pedidos').where({ codigo_acompanhamento: code }).select('id', 'codigo_acompanhamento', 'status', 'status_pagamento', 'fluxo_pagamento', 'liberado_operacionalmente_em', 'confirmacao_liberacao_id', 'tipo_entrega', 'criado_em', 'atualizado_em').first();
+    const order = await this.orders.database('pedidos').where({ codigo_acompanhamento: code }).whereNot('tipo_entrega', 'CONSUMO_LOCAL').select('id', 'codigo_acompanhamento', 'status', 'status_pagamento', 'fluxo_pagamento', 'liberado_operacionalmente_em', 'confirmacao_liberacao_id', 'tipo_entrega', 'criado_em', 'atualizado_em').first();
     if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
     const config = await this.store.config();
     const pagamento = await this.payments.view(order);
@@ -138,7 +138,7 @@ export class OrderService {
 
   async detail(id) {
     const order = await this.orders.detail(id);
-    if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+    if (!order || order.comanda_id != null) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
     return order;
   }
 
@@ -150,6 +150,7 @@ export class OrderService {
     await this.orders.database.transaction(async (trx) => {
       const order = await this.orders.detail(id, trx, true);
       if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+      if (order.comanda_id != null) throw new AppError('Use o modulo de comandas.', 409, 'TAB_ORDER_MANAGED');
       assertOrderVersion(order, version);
       wasOperational = isOperationallyReleased(order);
       if (nextStatus !== 'CANCELADO') assertOperationalRelease(order);
@@ -170,10 +171,13 @@ export class OrderService {
     await this.orders.database.transaction(async (trx) => {
       const order = await this.orders.detail(id, trx, true);
       if (!order) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+      if (order.comanda_id != null) throw new AppError('Use o modulo de comandas.', 409, 'TAB_ORDER_MANAGED');
       assertOrderVersion(order, version);
       assertPaymentTransition(order.status, order.status_pagamento, status, reason);
       assertTraditionalPayment(order);
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', ?, true), set_config('benedito.caixa_motivo', ?, true)", [String(context.user.id), normalizeText(reason) || '']);
       updated = await this.orders.updateOrder(id, version, { status_pagamento: status }, trx);
+      await trx.raw("SELECT set_config('benedito.caixa_operador_id', '', true), set_config('benedito.caixa_motivo', '', true)");
       if (!updated) throw new AppError('Pedido foi alterado por outro usuario.', 409, 'ORDER_VERSION_CONFLICT');
       await auditService.registrar({ trx, usuarioId: context.user.id, acao: 'PEDIDO.PAGAMENTO', descricao: `Pagamento ${order.status_pagamento} -> ${status}`, recursoTipo: 'pedido', recursoId: id, ...contextForAudit(context), payload: { anterior: order.status_pagamento, novo: status, motivo: reason } });
     });
@@ -187,7 +191,7 @@ export class OrderService {
       endereco: order.tipo_entrega === 'ENTREGA' ? { logradouro: order.endereco_logradouro, numero: order.endereco_numero, sem_numero: order.endereco_sem_numero, bairro: order.endereco_bairro, cidade: order.endereco_cidade, uf: order.endereco_uf, complemento: order.endereco_complemento, referencia: order.endereco_referencia } : null,
       metodo_pagamento_id: order.metodo_pagamento_id, precisa_troco: order.precisa_troco, troco_para: order.troco_para,
       observacoes: order.observacoes,
-      itens: order.itens.map((item) => ({ produto_id: item.produto_id, tipo_pao_id: item.tipo_pao_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
+      itens: order.itens.map((item) => ({ produto_id: item.produto_id, segundo_sabor_id: item.segundo_sabor_id ?? undefined, tipo_pao_id: item.tipo_pao_id, quantidade: item.quantidade, observacoes: item.observacoes, adicionais: item.adicionais.map((extra) => ({ adicional_id: extra.adicional_id, quantidade: extra.quantidade_por_unidade })) })),
     };
   }
 
@@ -196,6 +200,7 @@ export class OrderService {
     await this.orders.database.transaction(async (trx) => {
       const current = await this.orders.detail(id, trx, true);
       if (!current) throw new AppError('Pedido nao encontrado.', 404, 'ORDER_NOT_FOUND');
+      if (current.comanda_id != null) throw new AppError('Use o modulo de comandas.', 409, 'TAB_ORDER_MANAGED');
       assertOrderVersion(current, patch.versao);
       assertTraditionalPayment(current);
       if (current.status !== 'PENDENTE') throw new AppError('Itens so podem ser editados enquanto o pedido esta PENDENTE.', 409, 'ORDER_NOT_EDITABLE');
@@ -208,7 +213,7 @@ export class OrderService {
       }
       const input = { ...this.reconstructInput(current), ...patch };
       delete input.versao;
-      const catalog = await this.catalog.catalogForPricing([...new Set(input.itens.map((item) => item.produto_id))], input.metodo_pagamento_id, trx);
+      const catalog = await this.catalog.catalogForPricing(pricingProductIds(input.itens), input.metodo_pagamento_id, trx);
       const config = await this.store.config(trx);
       const priced = priceOrder(input, catalog, config);
       const orderData = this.orderData(input, priced, current.canal_pedido, current.criado_por_usuario_id);

@@ -41,7 +41,7 @@ describe('migrations PostgreSQL', () => {
     }
   });
 
-  it('mantém as seeds da base e adiciona a associação de bebidas', () => {
-    expect(seedFiles).toHaveLength(7);
+  it('mantém as treze seeds versionadas, incluindo imagens e atendimento', () => {
+    expect(seedFiles).toHaveLength(13);
   });
 });

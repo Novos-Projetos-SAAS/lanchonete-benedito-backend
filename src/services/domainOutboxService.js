@@ -3,7 +3,7 @@ import { domainEvents } from '../realtime/domainEvents.js';
 import { isOperationallyReleased } from '../payments/orderPaymentPolicy.js';
 import { logger } from '../config/logger.js';
 
-const TYPES = new Set(['novo_pedido_recebido', 'notificacao_recebida', 'impressao_disponivel', 'pedido_atualizado']);
+const TYPES = new Set(['novo_pedido_recebido', 'notificacao_recebida', 'impressao_disponivel', 'pedido_atualizado', 'atendimento_atualizado']);
 
 export class DomainOutboxService {
   constructor({ repo = new InfinitepayRepository(), emit = (name, payload) => domainEvents.emit(name, payload) } = {}) { this.repo = repo; this.emit = emit; }

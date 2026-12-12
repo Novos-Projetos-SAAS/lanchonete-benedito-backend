@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { matchesSeedChecksum, seedChecksums } from './seedChecksum.js';
 
+export const BEVERAGE_IMAGES_SEED = '007_imagens_bebidas_castro_pires.js';
+
 export const seedFiles = Object.freeze([
   '001_acessos_permissoes.js',
   '002_pagamentos.js',
@@ -8,7 +10,13 @@ export const seedFiles = Object.freeze([
   '004_catalogo_relatorios.js',
   '005_admin_inicial.js',
   '006_imagens_cardapio_castro_pires.js',
-  '007_imagens_bebidas_castro_pires.js',
+  BEVERAGE_IMAGES_SEED,
+  '007_atendimento_permissoes.js',
+  '008_comandas_pedidos_permissoes.js',
+  '009_comandas_producao_permissoes.js',
+  '010_comandas_financeiro_permissoes.js',
+  '011_caixa_permissoes.js',
+  '012_garcom.js',
 ]);
 
 export async function loadSeedDescriptors(baseUrl = new URL('./versions/', import.meta.url)) {

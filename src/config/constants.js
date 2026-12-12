@@ -4,6 +4,10 @@ export const PRODUCT_TYPES = ['LANCHE', 'PIZZA', 'PORCAO', 'BEBIDA', 'SUCO', 'SO
 export const DELIVERY_TYPES = ['ENTREGA', 'RETIRADA'];
 export const ORDER_CHANNELS = ['WEB', 'PAINEL'];
 
+export const WAITER_PERMISSIONS = Object.freeze([
+  'mesas.listar', 'comandas.listar', 'comandas.abrir', 'comandas.lancar', 'comandas.entregar',
+]);
+
 export const ORDER_TRANSITIONS = {
   RETIRADA: {
     PENDENTE: ['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE'],

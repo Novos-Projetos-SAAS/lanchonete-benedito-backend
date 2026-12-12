@@ -1,4 +1,5 @@
 import { getDb } from '../database/connection.js';
+import { WAITER_PERMISSIONS } from '../config/constants.js';
 
 export class AuthRepository {
   constructor(db) { this.db = db; }
@@ -17,7 +18,9 @@ export class AuthRepository {
     if (!user) return null;
     const rows = await trx('permissoes_usuarios as pu').join('permissoes as p', 'p.id', 'pu.permissao_id')
       .where('pu.usuario_id', id).select('p.nome');
-    return { ...user, permissoes: rows.map((row) => row.nome) };
+    const permissions = rows.map((row) => row.nome);
+    if (user.nivel === 'garcom') permissions.push(...WAITER_PERMISSIONS);
+    return { ...user, permissoes: [...new Set(permissions)] };
   }
 
   upgradePasswordHash(userId, previousHash, newHash, trx = this.database) {

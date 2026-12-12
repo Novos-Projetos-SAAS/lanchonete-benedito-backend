@@ -18,7 +18,7 @@ const schemas = {
   Money: { type: 'string', pattern: '^\\d+\\.\\d{2}$', example: '28.50' },
   Pagination: { type: 'object', required: ['page', 'limit', 'total', 'total_pages'], properties: { page: { type: 'integer' }, limit: { type: 'integer' }, total: { type: 'integer' }, total_pages: { type: 'integer' } } },
   Address: { type: 'object', additionalProperties: false, required: ['logradouro', 'bairro', 'cidade', 'uf'], properties: { logradouro: { type: 'string', maxLength: 160 }, numero: { type: ['string', 'null'], maxLength: 30 }, sem_numero: { type: 'boolean', default: false }, bairro: { type: 'string', maxLength: 100 }, cidade: { type: 'string', maxLength: 100 }, uf: { type: 'string', pattern: '^[A-Z]{2}$' }, complemento: { type: ['string', 'null'], maxLength: 160 }, referencia: { type: ['string', 'null'], maxLength: 200 } } },
-  OrderItemInput: { type: 'object', additionalProperties: false, required: ['produto_id', 'quantidade'], properties: { produto_id: ref('BigIntId'), tipo_pao_id: { oneOf: [ref('BigIntId'), { type: 'null' }] }, quantidade: { type: 'integer', minimum: 1, maximum: 50 }, adicionais: { type: 'array', maxItems: 30, default: [], items: { type: 'object', additionalProperties: false, required: ['adicional_id', 'quantidade'], properties: { adicional_id: ref('BigIntId'), quantidade: { type: 'integer', minimum: 1, maximum: 20 } } } }, observacoes: { type: ['string', 'null'], maxLength: 300 } } },
+  OrderItemInput: { type: 'object', additionalProperties: false, required: ['produto_id', 'quantidade'], properties: { produto_id: ref('BigIntId'), segundo_sabor_id: ref('BigIntId'), tipo_pao_id: { oneOf: [ref('BigIntId'), { type: 'null' }] }, quantidade: { type: 'integer', minimum: 1, maximum: 50 }, adicionais: { type: 'array', maxItems: 30, default: [], items: { type: 'object', additionalProperties: false, required: ['adicional_id', 'quantidade'], properties: { adicional_id: ref('BigIntId'), quantidade: { type: 'integer', minimum: 1, maximum: 20 } } } }, observacoes: { type: ['string', 'null'], maxLength: 300 } } },
   CreateOrder: { type: 'object', additionalProperties: false, required: ['cliente', 'tipo_entrega', 'metodo_pagamento_id', 'itens'], properties: { cliente: { type: 'object', additionalProperties: false, required: ['nome', 'telefone'], properties: { nome: { type: 'string', maxLength: 120 }, telefone: { type: 'string', example: '18999999999' }, email: { type: 'string', format: 'email', maxLength: 254, description: 'Opcional; preenche o checkout InfinitePay sem ser publicado no acompanhamento.' } } }, tipo_entrega: { enum: ['ENTREGA', 'RETIRADA'] }, endereco: { oneOf: [ref('Address'), { type: 'null' }] }, metodo_pagamento_id: ref('BigIntId'), precisa_troco: { type: 'boolean', default: false }, troco_para: { oneOf: [ref('Money'), { type: 'null' }] }, observacoes: { type: ['string', 'null'], maxLength: 500 }, itens: { type: 'array', minItems: 1, maxItems: 30, items: ref('OrderItemInput') } }, example: { cliente: { nome: 'Ana', telefone: '18999999999' }, tipo_entrega: 'ENTREGA', endereco: { logradouro: 'Rua A', numero: '10', sem_numero: false, bairro: 'Centro', cidade: 'Presidente Prudente', uf: 'SP' }, metodo_pagamento_id: '2', precisa_troco: true, troco_para: '50.00', itens: [{ produto_id: '10', quantidade: 1, adicionais: [{ adicional_id: '7', quantidade: 2 }] }] } },
   Login: { type: 'object', additionalProperties: false, required: ['email', 'senha'], properties: { email: { type: 'string', format: 'email', maxLength: 254 }, senha: { type: 'string', writeOnly: true } } },
   ChangePassword: { type: 'object', additionalProperties: false, required: ['senha_atual', 'nova_senha', 'confirmar_nova_senha'], properties: { senha_atual: { type: 'string', writeOnly: true }, nova_senha: { type: 'string', minLength: 12, maxLength: 128, writeOnly: true, description: 'Minuscula, maiuscula e numero.' }, confirmar_nova_senha: { type: 'string', writeOnly: true } } },
@@ -251,3 +251,92 @@ for (const path of ['/pedidos/recuperar', '/admin/pedidos/recuperar']) {
     params: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string' }, description: 'cp2.<milissegundos Unix>.<UUID v4>, válido por 24 horas. Aceita UUID v4 anterior.' }],
   }) };
 }
+
+openapi.tags.push({ name: 'Atendimento' });
+const attendanceQuery = (name, schema) => ({ in: 'query', name, required: false, schema });
+const attendancePagination = [
+  attendanceQuery('page', { type: 'integer', minimum: 1, maximum: 100000, default: 1 }),
+  attendanceQuery('limit', { type: 'integer', minimum: 1, maximum: 100, default: 10 }),
+];
+const attendanceTableProperties = {
+  numero: { type: 'string', minLength: 1, maxLength: 30 },
+  nome: { type: ['string', 'null'], maxLength: 100 },
+  ativo: { type: 'boolean' },
+};
+const nullableTableId = { anyOf: [ref('BigIntId'), { type: 'null' }] };
+const attendanceVersion = { type: 'integer', minimum: 1, maximum: 2147483647 };
+const attendanceBody = (properties, required = [], extra = {}) => jsonBody({ type: 'object', additionalProperties: false, properties, required, ...extra });
+Object.assign(openapi.paths, {
+  '/admin/mesas': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista mesas e ocupacao; exige mesas.listar', query: [...attendancePagination, attendanceQuery('situacao', { enum: ['LIVRE', 'OCUPADA', 'FECHANDO', 'INATIVA'] }), attendanceQuery('busca', { type: 'string', maxLength: 100 })] }),
+    post: operation({ tag: 'Atendimento', summary: 'Cadastra mesa; exige mesas.gerenciar', csrf: true, created: true, body: attendanceBody(attendanceTableProperties, ['numero']) }),
+  },
+  '/admin/mesas/{id}': {
+    patch: operation({ tag: 'Atendimento', summary: 'Edita ou desativa mesa; exige mesas.gerenciar', csrf: true, params: [idParameter], body: attendanceBody(attendanceTableProperties, [], { minProperties: 1 }) }),
+  },
+  '/admin/comandas': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista comandas; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTA', 'AGUARDANDO_PAGAMENTO', 'PAGA', 'CANCELADA'] }), attendanceQuery('mesa_id', ref('BigIntId')), attendanceQuery('busca', { type: 'string', maxLength: 100 })] }),
+    post: operation({ tag: 'Atendimento', summary: 'Abre comanda com mesa ou nome do cliente; exige comandas.abrir e UUID v4 de idempotencia', csrf: true, created: true, body: attendanceBody({ mesa_id: nullableTableId, cliente_nome: { type: ['string', 'null'], maxLength: 120 }, chave: { type: 'string', format: 'uuid', description: 'UUID v4; reutilize a mesma chave em retentativas.' } }, ['chave']) }),
+  },
+  '/admin/comandas/{id}': {
+    get: operation({ tag: 'Atendimento', summary: 'Detalha comanda; exige comandas.listar', params: [idParameter] }),
+  },
+  '/admin/comandas/{id}/historico': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista historico; exige comandas.listar', params: [idParameter], query: attendancePagination }),
+  },
+  '/admin/comandas/{id}/transferir': {
+    post: operation({ tag: 'Atendimento', summary: 'Transfere comanda aberta; exige comandas.transferir', csrf: true, params: [idParameter], body: attendanceBody({ mesa_id: nullableTableId, versao: attendanceVersion }, ['mesa_id', 'versao']) }),
+  },
+  '/admin/comandas/{id}/cancelar': {
+    post: operation({ tag: 'Atendimento', summary: 'Cancela comanda aberta sem consumo; exige comandas.cancelar', csrf: true, params: [idParameter], body: attendanceBody({ motivo: { type: 'string', minLength: 1, maxLength: 500 }, versao: attendanceVersion }, ['motivo', 'versao']) }),
+  },
+});
+
+const attendanceOrderParameter = { in: 'path', name: 'pedidoId', required: true, schema: ref('BigIntId') };
+const attendanceOrderItem = {
+  type: 'object', additionalProperties: false, required: ['produto_id', 'quantidade'],
+  properties: { produto_id: ref('BigIntId'), segundo_sabor_id: ref('BigIntId'), tipo_pao_id: nullableTableId, quantidade: { type: 'integer', minimum: 1, maximum: 50 }, observacoes: { type: ['string', 'null'], maxLength: 300 }, adicionais: { type: 'array', maxItems: 30, items: { type: 'object', additionalProperties: false, required: ['adicional_id', 'quantidade'], properties: { adicional_id: ref('BigIntId'), quantidade: { type: 'integer', minimum: 1, maximum: 20 } } } } },
+};
+Object.assign(openapi.paths, {
+  '/admin/comandas/{id}/pedidos': {
+    get: operation({ tag: 'Atendimento', summary: 'Lista pedidos da comanda; exige comandas.listar', params: [idParameter], query: attendancePagination }),
+    post: operation({ tag: 'Atendimento', summary: 'Lanca consumo local; exige comandas.lancar', csrf: true, created: true, params: [idParameter], body: attendanceBody({ chave: { type: 'string', format: 'uuid' }, versao: attendanceVersion, itens: { type: 'array', minItems: 1, maxItems: 30, items: attendanceOrderItem }, observacoes: { type: ['string', 'null'], maxLength: 500 } }, ['chave', 'versao', 'itens']), responses: { 200: { description: 'Retentativa idempotente' } } }),
+  },
+  '/admin/comandas/{id}/pedidos/{pedidoId}': {
+    get: operation({ tag: 'Atendimento', summary: 'Detalha pedido da comanda; exige comandas.listar', params: [idParameter, attendanceOrderParameter] }),
+  },
+  '/admin/comandas/{id}/pedidos/{pedidoId}/cancelar': {
+    post: operation({ tag: 'Atendimento', summary: 'Cancela pedido nao entregue, com confirmacao da cozinha quando aplicavel; exige comandas.cancelar_pedido', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 }, cozinha_ciente: { type: 'boolean' } }, ['versao', 'versao_pedido', 'motivo']) }),
+  },
+});
+
+openapi.paths['/admin/cozinha/comandas'] = { get: operation({ tag: 'Atendimento', summary: 'Fila presencial de producao; exige comandas.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA'] })] }) };
+openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/status'] = { post: operation({ tag: 'Atendimento', summary: 'Avanca uma etapa da producao; exige comandas.producao', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion, status: { enum: ['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE'] } }, ['versao', 'versao_pedido', 'status']) }) };
+openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/entregar'] = { post: operation({ tag: 'Atendimento', summary: 'Confirma a entrega de pedido pronto; exige comandas.entregar', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ versao: attendanceVersion, versao_pedido: attendanceVersion }, ['versao', 'versao_pedido']) }) };
+openapi.paths['/admin/comandas/{id}/pedidos/{pedidoId}/impressao-cozinha'] = { post: operation({ tag: 'Atendimento', summary: 'Registra a escolha de impressão uma vez por pedido; exige comandas.lancar', csrf: true, params: [idParameter, attendanceOrderParameter], body: attendanceBody({ imprimir: { type: 'boolean' } }, ['imprimir']) }) };
+
+const attendanceMoney = { type: 'string', pattern: '^(0|[1-9][0-9]{0,9})([.][0-9]{1,2})?$' };
+openapi.paths['/admin/comandas-metodos-pagamento'] = { get: operation({ tag: 'Atendimento', summary: 'Formas presenciais ativas; exige comandas.fechar' }) };
+openapi.paths['/admin/comandas/{id}/extrato'] = { get: operation({ tag: 'Atendimento', summary: 'Extrato consolidado e comprovante se recebido; exige comandas.listar', params: [idParameter] }) };
+openapi.paths['/admin/comandas/{id}/solicitar-pagamento'] = { post: operation({ tag: 'Atendimento', summary: 'Congela consumo servido; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion }, ['versao']) }) };
+openapi.paths['/admin/comandas/{id}/reabrir'] = { post: operation({ tag: 'Atendimento', summary: 'Reabre conta sem recebimentos; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion, motivo: { type: 'string', minLength: 1, maxLength: 500 } }, ['versao', 'motivo']) }) };
+openapi.paths['/admin/comandas/{id}/fechar'] = { post: operation({ tag: 'Atendimento', summary: 'Registra recebimento presencial integral e libera mesa; exige comandas.fechar', csrf: true, params: [idParameter], body: attendanceBody({ chave: { type: 'string', format: 'uuid' }, versao: attendanceVersion, pagamentos: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['metodo_pagamento_id','valor'], properties: { metodo_pagamento_id: ref('BigIntId'), valor: attendanceMoney, valor_entregue: attendanceMoney } } } }, ['chave','versao','pagamentos']) }) };
+
+openapi.tags.push({ name: 'Caixa' });
+const cashKey = { type: 'string', format: 'uuid' };
+const cashReason = { type: 'string', minLength: 1, maxLength: 500 };
+const cashPeriod = ['data_inicio','data_fim'].map((name) => ({ in: 'query', name, required: true, schema: { type: 'string', format: 'date' } }));
+Object.assign(openapi.paths, {
+  '/admin/caixa/atual': { get: operation({ tag: 'Caixa', summary: 'Resumo do turno aberto ou null; exige caixa.listar' }) },
+  '/admin/caixa/relatorio': { get: operation({ tag: 'Caixa', summary: 'Eventos financeiros por data de registro, origem, forma e vinculo; exige caixa.listar', query: cashPeriod }) },
+  '/admin/caixa': {
+    get: operation({ tag: 'Caixa', summary: 'Lista turnos; exige caixa.listar', query: [...attendancePagination, attendanceQuery('status', { enum: ['ABERTO','FECHADO'] })] }),
+    post: operation({ tag: 'Caixa', summary: 'Abre turno unico; exige caixa.abrir', csrf: true, created: true, body: attendanceBody({ chave: cashKey, saldo_inicial: attendanceMoney }, ['chave','saldo_inicial']) }),
+  },
+  '/admin/caixa/{id}': { get: operation({ tag: 'Caixa', summary: 'Resumo e conferencia por turno; exige caixa.listar', params: [idParameter] }) },
+  '/admin/caixa/{id}/movimentos': {
+    get: operation({ tag: 'Caixa', summary: 'Trilha de movimentos do turno; exige caixa.listar', params: [idParameter], query: attendancePagination }),
+    post: operation({ tag: 'Caixa', summary: 'Sangria ou suprimento; exige caixa.movimentar', csrf: true, params: [idParameter], body: attendanceBody({ chave: cashKey, versao: attendanceVersion, tipo: { enum: ['SANGRIA','SUPRIMENTO'] }, valor: attendanceMoney, motivo: cashReason }, ['chave','versao','tipo','valor','motivo']) }),
+  },
+  '/admin/caixa/{id}/fechar': { post: operation({ tag: 'Caixa', summary: 'Fecha turno com dinheiro contado e justificativa de diferenca; exige caixa.fechar', csrf: true, params: [idParameter], body: attendanceBody({ versao: attendanceVersion, dinheiro_contado: attendanceMoney, dinheiro_esperado: { type: 'string', pattern: '^-?(0|[1-9][0-9]{0,9})[.][0-9]{2}$' }, motivo_diferenca: cashReason }, ['versao','dinheiro_contado','dinheiro_esperado']) }) },
+});

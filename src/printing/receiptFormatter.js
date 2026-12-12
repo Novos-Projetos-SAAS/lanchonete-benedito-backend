@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
 import { STORE_NAME } from '../config/brand.js';
 import { escapeHtml } from '../utils/sanitize.js';
+import { orderItemName } from '../utils/orderItemName.js';
 
 // eslint-disable-next-line no-control-regex
 const clean = (value) => String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -40,8 +41,12 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
     separator,
     `PEDIDO #${order.id}`,
     formatOrderDate(order.criado_em),
-    `${clean(order.tipo_entrega)} - ${clean(order.cliente_nome)}`,
-    `Telefone: ${clean(order.cliente_telefone)}`,
+    ...(order.comanda_id != null ? [
+      `CONSUMO LOCAL - COMANDA #${clean(order.comanda_id)}`,
+      order.mesa_numero_lancamento ? `Mesa no lancamento: ${clean(order.mesa_numero_lancamento)}` : 'Atendimento individual',
+      `Cliente: ${clean(order.cliente_nome)}`,
+      'LANCAMENTO - NAO E RECIBO',
+    ] : [`${clean(order.tipo_entrega)} - ${clean(order.cliente_nome)}`, `Telefone: ${clean(order.cliente_telefone)}`]),
   ];
   if (order.tipo_entrega === 'ENTREGA') {
     lines.push(`Endereco: ${clean(order.endereco_logradouro)}, ${clean(order.endereco_sem_numero ? 'S/N' : order.endereco_numero)}`);
@@ -52,7 +57,7 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
   lines.push(separator);
   for (const item of order.itens ?? []) {
     const category = clean(item.categoria_nome_snapshot) || clean(item.tipo_produto_snapshot);
-    const product = clean(item.produto_nome_snapshot);
+    const product = clean(orderItemName(item));
     // A categoria precisa acompanhar o nome na mesma entrada da comanda:
     // nomes como "Calabresa" se repetem em pastéis e pizzas.
     const itemLabel = category ? `${category} - ${product}` : product;
@@ -71,7 +76,8 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
     if (item.observacoes) lines.push(`  Obs.: ${clean(item.observacoes)}`);
     lines.push(`  Total do item: ${money(item.subtotal)}`, '');
   }
-  lines.push(separator, `Subtotal: ${money(order.subtotal)}`, `Entrega: ${money(order.taxa_entrega)}`, `TOTAL: ${money(order.total)}`, `Pagamento: ${clean(order.metodo_pagamento_confirmado_nome ?? order.metodo_pagamento_nome_snapshot)}`);
+  if (order.comanda_id != null) lines.push(separator, `TOTAL DO LANCAMENTO: ${money(order.total)}`, 'Pagamento na comanda');
+  else lines.push(separator, `Subtotal: ${money(order.subtotal)}`, `Entrega: ${money(order.taxa_entrega)}`, `TOTAL: ${money(order.total)}`, `Pagamento: ${clean(order.metodo_pagamento_confirmado_nome ?? order.metodo_pagamento_nome_snapshot)}`);
   if (order.fluxo_pagamento === 'INFINITEPAY' && order.confirmacao_liberacao_id && order.liberado_operacionalmente_em) lines.push('PAGO ONLINE - NAO COBRAR');
   if (order.precisa_troco) lines.push(`Troco para: ${money(order.troco_para)}`, `Troco previsto: ${money(order.troco_previsto ?? Number(order.troco_para) - Number(order.total))}`);
   if (order.observacoes) lines.push(`Observacoes: ${clean(order.observacoes)}`);
