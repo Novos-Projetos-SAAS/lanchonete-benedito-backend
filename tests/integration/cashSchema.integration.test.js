@@ -9,6 +9,28 @@ beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
+  it('discrimina produtos, taxa e desconto de delivery sem alterar o recebimento', async () => {
+    const rollback = new Error('ROLLBACK_TEST_ONLY');
+    await expect(db.transaction(async (trx) => {
+      const user = await trx('usuarios').where({ ativo: true }).first('id');
+      const method = await trx('metodos_pagamento').where({ codigo: 'PIX' }).first();
+      const [shift] = await trx('caixas').insert({ chave: randomUUID(), saldo_inicial: '100.00', aberto_por: user.id }).returning('id');
+      const [order] = await trx('pedidos').insert({
+        codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA', cliente_telefone: '11999999999',
+        tipo_entrega: 'ENTREGA', endereco_logradouro: 'Rua QA', endereco_numero: '1', endereco_bairro: 'QA', endereco_cidade: 'QA', endereco_uf: 'SP',
+        metodo_pagamento_id: method.id, metodo_pagamento_nome_snapshot: method.nome, subtotal: '20.00', taxa_entrega: '2.00', desconto: '1.00', total: '21.00',
+        criado_por_usuario_id: user.id,
+      }).returning('id');
+      await trx('pedidos').where({ id: order.id }).update({ status_pagamento: 'PAGO' });
+      const repo = new CashRepository(trx);
+      const result = await repo.movements(shift.id, { page: 1, limit: 20 });
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({ tipo: 'RECEBIMENTO', origem: 'ENTREGA', metodo: 'PIX', valor: '21.00', pedido_subtotal: '20.00', pedido_taxa_entrega: '2.00', pedido_desconto: '1.00' });
+      const service = new CashService({ repo });
+      expect((await service.summary(shift.id, trx)).resumo).toMatchObject({ dinheiro_esperado: '100.00', recebimentos: '21.00' });
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
   it('bloqueia quatro sangrias com chaves diferentes na mesma revisao e aceita repeticao idempotente', async () => {
     const rollback = new Error('ROLLBACK_TEST_ONLY');
     await expect(db.transaction(async (trx) => {
