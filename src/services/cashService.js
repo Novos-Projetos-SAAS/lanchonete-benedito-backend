@@ -31,7 +31,10 @@ export class CashService {
   async summary(id, trx) {
     const data = await this.repo.summary(id, trx);
     if (!data) throw missing();
-    return { ...data, resumo: summarizeCash(data.caixa, data.grupos) };
+    // A versao da linha muda apenas no fechamento; cada movimento imutavel
+    // aumenta esta revisao, inclusive recebimentos de pedidos e comandas.
+    const revisao_movimentos = data.grupos.reduce((sum, row) => sum + Number(row.quantidade), 0);
+    return { ...data, revisao_movimentos, resumo: summarizeCash(data.caixa, data.grupos) };
   }
   current() { return this.transaction(async (trx) => { const row = await this.repo.current(trx); return row ? this.summary(row.id, trx) : null; }); }
   detail(id) { return this.transaction((trx) => this.summary(id, trx)); }
@@ -63,7 +66,7 @@ export class CashService {
         return this.summary(id, trx);
       }
       const data = await this.summary(id, trx);
-      if (data.caixa.status !== 'ABERTO' || data.caixa.versao !== input.versao) throw conflict();
+      if (data.caixa.status !== 'ABERTO' || data.caixa.versao !== input.versao || data.revisao_movimentos !== input.revisao_movimentos) throw conflict();
       if (input.tipo === 'SANGRIA' && Number(data.resumo.dinheiro_esperado) < Number(amount)) throw new AppError('Saldo esperado insuficiente para sangria.', 409, 'CASH_INSUFFICIENT');
       await trx('caixa_movimentos').insert({ caixa_id: id, chave: key, tipo: input.tipo, origem: 'CAIXA', usuario_id: context.user.id, metodo: 'DINHEIRO', valor: amount, motivo: input.motivo });
       await this.record(trx, context, id, input.tipo, { valor: amount, motivo: input.motivo });
@@ -76,7 +79,7 @@ export class CashService {
       const counted = decimalToCents(input.dinheiro_contado);
       const expected = Number(data.resumo.dinheiro_esperado.replace('.', ''));
       const difference = counted - expected;
-      if (data.caixa.status !== 'ABERTO' || data.caixa.versao !== input.versao || data.resumo.dinheiro_esperado !== input.dinheiro_esperado) throw conflict();
+      if (data.caixa.status !== 'ABERTO' || data.caixa.versao !== input.versao || data.revisao_movimentos !== input.revisao_movimentos || data.resumo.dinheiro_esperado !== input.dinheiro_esperado) throw conflict();
       if (difference !== 0 && !input.motivo_diferenca) throw new AppError('Justifique a divergencia de caixa.', 422, 'CASH_DIFFERENCE_REASON');
       const patch = { status: 'FECHADO', versao: data.caixa.versao + 1, fechado_por: context.user.id, fechado_em: trx.fn.now(), dinheiro_esperado: data.resumo.dinheiro_esperado, dinheiro_contado: centsToDecimal(counted), diferenca: signedMoney(difference), motivo_diferenca: input.motivo_diferenca ?? null };
       await trx('caixas').where({ id, status: 'ABERTO', versao: input.versao }).update(patch);

@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { CashRepository } from '../../src/repositories/cashRepository.js';
+import { CashService } from '../../src/services/cashService.js';
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
 
 let db;
@@ -8,6 +9,33 @@ beforeAll(async () => { if (enabled) db = await openIsolatedTestDatabase(); });
 afterAll(async () => { await db?.destroy(); });
 
 describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
+  it('bloqueia quatro sangrias com chaves diferentes na mesma revisao e aceita repeticao idempotente', async () => {
+    const rollback = new Error('ROLLBACK_TEST_ONLY');
+    await expect(db.transaction(async (trx) => {
+      const user = await trx('usuarios').where({ ativo: true }).first('id');
+      const service = new CashService({ repo: new CashRepository(trx), audit: { registrar: async () => {} } });
+      const context = { user, method: 'POST', endpoint: '/qa', requestId: randomUUID() };
+      const initial = await service.open({ chave: randomUUID(), saldo_inicial: '235.00' }, context);
+      const id = String(initial.caixa.id);
+      const move = { chave: randomUUID(), versao: initial.caixa.versao, revisao_movimentos: initial.revisao_movimentos, tipo: 'SANGRIA', valor: '50.00', motivo: 'QA' };
+      expect(initial.revisao_movimentos).toBe(0);
+      const first = await service.move(id, move, context);
+      expect(first.resumo.dinheiro_esperado).toBe('185.00');
+      expect(first.revisao_movimentos).toBe(1);
+      for (let i = 0; i < 3; i += 1) {
+        await expect(service.move(id, { ...move, chave: randomUUID() }, context)).rejects.toMatchObject({ code: 'CASH_CONFLICT' });
+      }
+      expect((await service.move(id, move, context)).resumo.dinheiro_esperado).toBe('185.00');
+      expect(await trx('caixa_movimentos').where({ caixa_id: id, tipo: 'SANGRIA' })).toHaveLength(1);
+      const supply = await service.move(id, { ...move, chave: randomUUID(), revisao_movimentos: 1, tipo: 'SUPRIMENTO', valor: '30.00' }, context);
+      expect(supply.resumo.dinheiro_esperado).toBe('215.00');
+      // Mesmo saldo informado nao autoriza fechar a partir de uma revisao antiga.
+      const close = { versao: initial.caixa.versao, revisao_movimentos: 1, dinheiro_esperado: '215.00', dinheiro_contado: '215.00' };
+      await expect(service.close(id, close, context)).rejects.toMatchObject({ code: 'CASH_CONFLICT' });
+      expect((await service.close(id, { ...close, revisao_movimentos: 2 }, context)).caixa.status).toBe('FECHADO');
+      throw rollback;
+    })).rejects.toBe(rollback);
+  });
   it('captura recebimento e estorno uma vez, fecha com saldo conferido e preserva movimentos', async () => {
     const rollback = new Error('ROLLBACK_TEST_ONLY');
     await expect(db.transaction(async (trx) => {
