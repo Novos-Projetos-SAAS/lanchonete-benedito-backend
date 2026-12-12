@@ -62,7 +62,7 @@ jobs:
           NODE_ENV=test npm run db:seed
 
       - name: Exportar dados oficiais e checksums sem hash ou senha
-        run: NODE_ENV=test node scripts/exportSeedRows.mjs
+        run: NODE_ENV=test RUN_DB_INTEGRATION=true node scripts/exportSeedRows.mjs
       - name: Remover banco descartavel
         if: always()
         run: docker rm -f benedito-ci-db || true
