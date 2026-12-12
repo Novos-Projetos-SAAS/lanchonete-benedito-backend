@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { TabOrderService } from '../../src/services/tabOrderService.js';
+import { TabPaymentService } from '../../src/services/tabPaymentService.js';
 import { TabRepository } from '../../src/repositories/tabRepository.js';
 import { OrderRepository } from '../../src/repositories/orderRepository.js';
 import { integrationEnabled as enabled, openIsolatedTestDatabase } from './isolatedDatabase.js';
@@ -16,14 +17,18 @@ describe.skipIf(!enabled)('integridade do consumo local em banco isolado', () =>
       const user = await trx('usuarios').where({ ativo: true }).first('id');
       const [tab] = await trx('comandas').insert({ cliente_nome: 'QA', aberto_por_usuario_id: user.id, total: '30.00' }).returning('*');
       const [order] = await trx('pedidos').insert({ comanda_id: tab.id, codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA', tipo_entrega: 'CONSUMO_LOCAL', subtotal: '30.00', total: '30.00', criado_por_usuario_id: user.id }).returning('*');
-      const [item] = await trx('itens_pedido').insert({ pedido_id: order.id, produto_nome_snapshot: 'QA', categoria_nome_snapshot: 'QA', tipo_produto_snapshot: 'LANCHE', quantidade: 3, preco_base_snapshot: '10.00', preco_unitario: '10.00', subtotal: '30.00' }).returning('*');
+      const [item] = await trx('itens_pedido').insert({ pedido_id: order.id, produto_nome_snapshot: 'Palmito', categoria_nome_snapshot: 'Pizzas', tipo_produto_snapshot: 'PIZZA', quantidade: 3, preco_base_snapshot: '10.00', preco_unitario: '10.00', subtotal: '30.00' }).returning('*');
       const service = new TabOrderService({ tabs: new TabRepository(trx), orders: new OrderRepository(trx), audit: { record: async () => {} }, release: { release: async () => {} }, outbox: { flush: async () => {} } });
       const input = { versao: tab.versao, versao_pedido: order.versao, item_id: String(item.id), quantidade: 1, motivo: 'QA parcial' };
       const result = await service.cancelItem(String(tab.id), String(order.id), input, { user });
       expect(result.total_comanda).toBe('20.00');
       expect(await trx('pedidos').where({ id: order.id }).first()).toMatchObject({ status: 'CANCELADO', total: '30.00' });
       expect(await trx('itens_pedido').where({ id: item.id }).first()).toMatchObject({ quantidade: 3, subtotal: '30.00' });
-      expect(await trx('itens_pedido').where({ pedido_id: result.novo_pedido_id }).first()).toMatchObject({ quantidade: 2, subtotal: '20.00' });
+      expect(await trx('itens_pedido').where({ pedido_id: result.novo_pedido_id }).first()).toMatchObject({ quantidade: 2, subtotal: '20.00', produto_nome_snapshot: 'Palmito', categoria_nome_snapshot: 'Pizzas', tipo_produto_snapshot: 'PIZZA' });
+      const kitchen = await new TabRepository(trx).kitchen({ page: 1, limit: 100 });
+      expect(kitchen.items.find(row => String(row.id) === String(result.novo_pedido_id)).itens[0]).toMatchObject({ produto_nome_snapshot: 'Palmito', categoria_nome_snapshot: 'Pizzas', tipo_produto_snapshot: 'PIZZA' });
+      const statement = await new TabPaymentService({ tabs: new TabRepository(trx) }).statement(String(tab.id));
+      expect(statement.pedidos[0].itens[0]).toMatchObject({ produto_nome_snapshot: 'Palmito', categoria_nome_snapshot: 'Pizzas', tipo_produto_snapshot: 'PIZZA' });
       await expect(service.cancelItem(String(tab.id), String(order.id), input, { user })).rejects.toMatchObject({ code: 'TAB_VERSION_CONFLICT' });
       throw rollback;
     })).rejects.toBe(rollback);

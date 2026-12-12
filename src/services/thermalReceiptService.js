@@ -5,6 +5,11 @@ import { AppError } from '../utils/AppError.js';
 
 const money = value => value == null ? '-' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value));
 const time = value => value == null ? '-' : DateTime.fromJSDate(new Date(value), { zone: 'America/Sao_Paulo' }).toFormat('dd/MM/yyyy HH:mm');
+const itemLabel = item => {
+  const category = String(item.categoria_nome_snapshot ?? '').trim() || String(item.tipo_produto_snapshot ?? '').trim();
+  const name = String(item.produto_nome_snapshot ?? '').trim();
+  return category ? category + ' - ' + name : name;
+};
 const separator = '----------------------------';
 
 export function tabReceiptLines(data) {
@@ -15,7 +20,7 @@ export function tabReceiptLines(data) {
   for (const order of pedidos) {
     lines.push('Pedido #' + order.id + ' - ' + order.status);
     for (const item of order.itens) {
-      lines.push(item.quantidade + 'x ' + item.produto_nome_snapshot + ' | ' + money(item.subtotal));
+      lines.push(item.quantidade + 'x ' + itemLabel(item) + ' | ' + money(item.subtotal));
       if (item.tipo_pao_nome_snapshot) lines.push('Pão: ' + item.tipo_pao_nome_snapshot);
       for (const extra of item.adicionais) lines.push('  ' + extra.quantidade_por_unidade + 'x ' + extra.nome_snapshot + ' por unidade');
       if (item.observacoes) lines.push('Obs.: ' + item.observacoes);
