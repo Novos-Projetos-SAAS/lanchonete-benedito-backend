@@ -28,7 +28,8 @@
     "db:deploy": "npm run db:migrate && npm run db:seed",
     "check:source": "node scripts/verifyFreshInstall.mjs",
     "homologacao": "node scripts/homologacaoLocal.mjs",
-    "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin"
+    "homologacao:senha": "node scripts/homologacaoLocal.mjs --reset-admin",
+    "homologacao:check": "node scripts/homologacaoLocal.mjs --check"
   },
   "overrides": {
     "minimatch": "^11.0.8",
