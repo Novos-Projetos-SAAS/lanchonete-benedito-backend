@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import dotenv from 'dotenv';
+import { resolveHomologacaoUrl } from './homologacaoConfig.mjs';
 import pg from 'pg';
 import { BASELINE_MIGRATIONS } from '../src/database/migrationGuard.js';
 import { loadSeedDescriptors, classifySeed } from '../src/database/seeds/seedManifest.js';
 import { hashPassword } from '../src/utils/password.js';
 
-const FILE = resolve('.env.homologacao');
-const HOST = 'ep-rapid-heart-b6j98wfb.c-2.sa-east-1.aws.neon.tech';
+const FILE = resolve('.env');
+const ISOLATED_ENV = resolve('scripts/homologacao.env');
 const PROJECT = 'calm-frost-30413176';
 const BRANCH = 'br-silent-glade-b661cpop';
 const EMAIL = 'admin-homologacao@example.invalid';
@@ -19,17 +19,7 @@ const reset = process.argv[2] === '--reset-admin';
 async function main() {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.VERCEL || process.env.CI) throw new Error('Comando restrito ao terminal local.');
   if (process.argv.length > (reset ? 3 : 2)) throw new Error('Argumentos desconhecidos.');
-  const values = dotenv.parse(await readFile(FILE));
-  if (Object.keys(values).length !== 1 || !values.DATABASE_URL) throw new Error('O arquivo .env.homologacao deve conter somente DATABASE_URL.');
-  const url = new URL(values.DATABASE_URL);
-  if (!['postgresql:', 'postgres:'].includes(url.protocol) || url.hostname !== HOST || url.pathname !== '/neondb' || (url.port && url.port !== '5432') || decodeURIComponent(url.username) !== 'neondb_owner' || !url.password) {
-    throw new Error('Destino recusado. Use a conexao direta do projeto Neon de homologacao, usuario neondb_owner.');
-  }
-  // Reconstruct the URL parameters rather than inheriting potentially unsafe options.
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('sslmode', 'verify-full');
-  const dbUrl = url.href;
+  const dbUrl = resolveHomologacaoUrl(await readFile(FILE));
   const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 10000, query_timeout: 10000 });
   try {
     await client.connect();
@@ -66,7 +56,7 @@ async function main() {
   const os = Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toLowerCase())));
   const child = spawn(process.execPath, ['src/server.js'], {
     stdio: 'inherit',
-    env: { ...os, DOTENV_CONFIG_PATH: FILE, NODE_ENV: 'development', PORT: '3333', BENEDITO_LOCAL_HOMOLOGACAO: 'true',
+    env: { ...os, DOTENV_CONFIG_PATH: ISOLATED_ENV, NODE_ENV: 'development', PORT: '3333', BENEDITO_LOCAL_HOMOLOGACAO: 'true',
       DATABASE_URL: dbUrl, DB_SSL_MODE: 'require', DB_POOL_MAX: '5', JWT_SECRET: randomBytes(48).toString('hex'),
       ALLOWED_ORIGINS: 'http://127.0.0.1:3000', APP_PUBLIC_URL: 'http://127.0.0.1:3333', COOKIE_SAMESITE: 'lax',
       PUSH_ENABLED: 'false', R2_ENABLED: 'false', QZ_ENABLED: 'false', TRUST_PROXY: '0' },
@@ -75,4 +65,4 @@ async function main() {
   child.on('exit', code => { process.exitCode = code ?? 0; });
   for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => child.kill(signal));
 }
-main().catch(() => { console.error('Homologacao bloqueada: confira .env.homologacao, destino direto Neon, TLS e historico do banco. Nenhuma credencial sera exibida.'); process.exitCode = 1; });
+main().catch(() => { console.error('Homologacao bloqueada: confira DATABASE_URL_TEST no .env, destino direto Neon, TLS e historico do banco. Nenhuma credencial sera exibida.'); process.exitCode = 1; });
