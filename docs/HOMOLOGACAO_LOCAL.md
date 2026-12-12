@@ -21,7 +21,7 @@ Pare a API e o frontend. Em ambos, atualize feat/comandas com git pull --ff-only
 
 ## Perfil Garçom
 
-Pare os processos da homologação anterior. No backend da branch do Garçom, execute `npm run homologacao:migrate` para atualizar até a migration 019, que registra o segundo sabor da pizza. Depois, execute `npm run homologacao:seed-garcom` uma vez. O comando exige o banco autorizado e o histórico validado até a seed 011. Aplica somente a seed 012, com o cargo e a permissão de entrega.
+Pare os processos da homologação anterior. No backend da branch do Garçom, execute `npm run homologacao:migrate` para atualizar até a migration 020. Ela registra quando a impressão na cozinha foi dispensada. Se a seed do Garçom estiver pendente, execute `npm run homologacao:seed-garcom` uma vez. O comando exige o banco autorizado e o histórico validado até a seed 011. Aplica somente a seed 012, com o cargo e a permissão de entrega.
 
 Execute `npm run homologacao` nos dois projetos. Em **Equipe**, crie uma conta com nível `garcom`. Use uma janela anônima para manter o login do garçom separado do login da cozinha.
 

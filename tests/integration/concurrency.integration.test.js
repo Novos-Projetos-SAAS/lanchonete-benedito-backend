@@ -8,6 +8,7 @@ import { CashService } from '../../src/services/cashService.js';
 import { TabService } from '../../src/services/tabService.js';
 import { TabPaymentService } from '../../src/services/tabPaymentService.js';
 import { TabOrderService } from '../../src/services/tabOrderService.js';
+import { PrintingService } from '../../src/services/printingService.js';
 
 // Esta suite faz commits reais e não pode rodar em banco de homologacao persistente.
 const enabled = integrationEnabled && process.env.GITHUB_ACTIONS === 'true' && process.env.BENEDITO_CI_CONCURRENCY === 'true';
@@ -27,6 +28,47 @@ function winner(results) {
 }
 
 describe.skipIf(!enabled)('concorrencia real - caixa e comandas', () => {
+  it('grava uma única impressão quando dois operadores escolhem ao mesmo tempo', async () => {
+    const user = await db('usuarios').where({ ativo: true }).first();
+    const [second] = await db('usuarios').insert({
+      nivel_acesso_id: user.nivel_acesso_id, nome: 'Operador impressão QA', email: randomUUID() + '@example.invalid',
+      senha_hash: 'fixture-inativa', ativo: true,
+    }).returning('id');
+    const contexts = [user, second].map(operator => ({ user: operator, method: 'POST', endpoint: '/qa/print', requestId: randomUUID() }));
+    const printing = new PrintingService(() => db, new OrderRepository(db));
+    const config = await db('configuracoes_loja').where({ id: 1 }).first('metodo_impressao');
+    await db('configuracoes_loja').where({ id: 1 }).update({ metodo_impressao: 'ANDROID_BLUETOOTH' });
+    const createOrder = () => db.transaction(async (trx) => {
+      const [tab] = await trx('comandas').insert({ cliente_nome: 'QA Impressão', aberto_por_usuario_id: user.id, total: '10.00' }).returning('id');
+      const [order] = await trx('pedidos').insert({
+        comanda_id: tab.id, codigo_acompanhamento: randomUUID(), canal_pedido: 'PAINEL', cliente_nome: 'QA',
+        tipo_entrega: 'CONSUMO_LOCAL', subtotal: '10.00', total: '10.00', criado_por_usuario_id: user.id,
+      }).returning('id');
+      await trx('itens_pedido').insert({
+        pedido_id: order.id, produto_nome_snapshot: 'QA', categoria_nome_snapshot: 'QA', tipo_produto_snapshot: 'BEBIDA',
+        quantidade: 1, preco_base_snapshot: '10.00', preco_unitario: '10.00', subtotal: '10.00',
+      });
+      return { tabId: String(tab.id), orderId: String(order.id) };
+    });
+    try {
+      const { tabId, orderId } = await createOrder();
+      const requests = await Promise.all(contexts.map(context => printing.chooseKitchenPrint(tabId, orderId, true, context)));
+      expect(requests.filter(({ idempotent_replay }) => idempotent_replay)).toHaveLength(1);
+      expect(await db('impressoes').where({ pedido_id: orderId })).toHaveLength(1);
+      await db('impressoes').where({ pedido_id: orderId }).update({ status: 'CONCLUIDA', resultado: 'ENVIADO' });
+      const orders = await new TabRepository(db).listOrders(tabId, { page: 1, limit: 20 });
+      expect(orders.items[0].impressao_cozinha).toBe('IMPRESSO');
+
+      const race = await createOrder();
+      const results = await Promise.allSettled(contexts.map((context, index) => printing.chooseKitchenPrint(race.tabId, race.orderId, index === 0, context)));
+      const choice = winner(results);
+      expect(results.find(result => result.status === 'rejected').reason.code).toBe('KITCHEN_PRINT_ALREADY_DECIDED');
+      expect(await db('impressoes').where({ pedido_id: race.orderId })).toHaveLength(choice.impressao_cozinha === 'NA_FILA' ? 1 : 0);
+    } finally {
+      await db('configuracoes_loja').where({ id: 1 }).update(config);
+    }
+  });
+
   it('serializa abertura, sangria, cancelamento parcial, pagamento e estorno concorrentes', async () => {
     const user = await db('usuarios').where({ ativo: true }).first();
     const [second] = await db('usuarios').insert({ nivel_acesso_id: user.nivel_acesso_id, nome: 'Segundo operador QA', email: randomUUID() + '@example.invalid', senha_hash: 'fixture-inativa', ativo: true }).returning('id');

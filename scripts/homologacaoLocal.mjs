@@ -64,8 +64,8 @@ async function main() {
     const { rows: history } = await client.query('SELECT name FROM public.knex_migrations ORDER BY id');
     const names = history.map(row => row.name);
     const exact = JSON.stringify(names) === JSON.stringify(BASELINE_MIGRATIONS);
-    const knownPrefix = [17, 18].some((count) => JSON.stringify(names) === JSON.stringify(BASELINE_MIGRATIONS.slice(0, count)));
-    if (!exact && !(migrate && knownPrefix)) throw new HomologacaoError('Historico de migrations divergente. Se estiver na migration 017 ou 018, use npm run homologacao:migrate. Nenhuma alteracao realizada.');
+    const knownPrefix = [17, 18, 19].some((count) => JSON.stringify(names) === JSON.stringify(BASELINE_MIGRATIONS.slice(0, count)));
+    if (!exact && !(migrate && knownPrefix)) throw new HomologacaoError('Historico de migrations divergente. Se estiver entre a migration 017 e a 019, use npm run homologacao:migrate. Nenhuma alteracao realizada.');
     stage = 'seeds';
     const descriptors = await loadSeedDescriptors();
     const { rows: applied } = await client.query('SELECT nome_arquivo, checksum_sha256 FROM public.controle_seeds ORDER BY id');

@@ -18,6 +18,7 @@ export const BASELINE_MIGRATIONS = Object.freeze([
   '017_atendimento_integridade.js',
   '018_comandas_estornos.js',
   '019_pizza_dois_sabores.js',
+  '020_impressao_cozinha_opcional.js',
 ]);
 
 async function readHistory(db) {

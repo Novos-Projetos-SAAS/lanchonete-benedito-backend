@@ -8,6 +8,7 @@ import { authService } from '../../src/services/authService.js';
 import { tabPaymentService } from '../../src/services/tabPaymentService.js';
 import { tabOrderService } from '../../src/services/tabOrderService.js';
 import { cashService } from '../../src/services/cashService.js';
+import { printingService } from '../../src/services/printingService.js';
 import { WAITER_PERMISSIONS } from '../../src/config/constants.js';
 const originalSecret = env.JWT_SECRET;
 beforeEach(() => { env.JWT_SECRET = randomBytes(48).toString('hex'); });
@@ -19,6 +20,18 @@ const secure = req => {
   return req.set('Origin', env.allowedOrigins[0]).set('Cookie', ['ls_access=fixture', 'ls_csrf=' + token]).set('x-csrf-token', token);
 };
 describe('rotas de atendimento e caixa', () => {
+  it('protege a escolha de impressao da comanda com permissao, CSRF e booleano explicito', async () => {
+    const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
+    const print = vi.spyOn(printingService, 'chooseKitchenPrint').mockResolvedValue({ impressao_cozinha: 'DISPENSADA' });
+    const path = root + '/comandas/1/pedidos/2/impressao-cozinha';
+    expect((await secure(request(app).post(path)).send({ imprimir: true })).status).toBe(403);
+    auth.mockResolvedValue({ ...user(WAITER_PERMISSIONS), nivel: 'garcom' });
+    expect((await request(app).post(path).send({ imprimir: false })).status).toBe(403);
+    expect((await secure(request(app).post(path)).send({ imprimir: 'false' })).status).toBe(422);
+    expect(print).not.toHaveBeenCalled();
+    expect((await secure(request(app).post(path)).send({ imprimir: false })).status).toBe(200);
+    expect(print).toHaveBeenCalledWith('1', '2', false, expect.objectContaining({ user: expect.objectContaining({ nivel: 'garcom' }) }));
+  });
   it('permite ao garcom confirmar entrega, sem avancar producao ou fechar a comanda', async () => {
     const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
     const change = vi.spyOn(tabOrderService, 'changeStatus').mockResolvedValue({ status: 'ENTREGUE' });

@@ -24,6 +24,7 @@ const CREATED_TABLES_BY_MIGRATION = Object.freeze({
 });
 
 const SCHEMA_COLUMNS = Object.freeze([
+  { migration: 20, table: 'pedidos', column: 'impressao_cozinha_dispensada_em' },
   ...['segundo_sabor_id', 'segundo_sabor_nome_snapshot'].map((column) => ({ migration: 19, table: 'itens_pedido', column })),
   ...['comanda_id', 'chave', 'caixa_id', 'usuario_id', 'total', 'motivo', 'estornado_em'].map(column => ({ migration: 18, table: 'comandas_estornos', column })),
   { migration: 17, table: 'pedidos', column: 'comanda_lancamento_xid' },

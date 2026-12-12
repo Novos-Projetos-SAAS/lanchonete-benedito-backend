@@ -139,6 +139,7 @@ export class TabOrderService {
         cliente_telefone: null, tipo_entrega: 'CONSUMO_LOCAL', metodo_pagamento_id: null, metodo_pagamento_nome_snapshot: null,
         fluxo_pagamento: 'TRADICIONAL', status: 'PENDENTE', status_pagamento: 'PENDENTE', subtotal: total, total,
         taxa_entrega: '0.00', desconto: '0.00', precisa_troco: false, observacoes: order.observacoes, criado_por_usuario_id: context.user.id,
+        impressao_cozinha_dispensada_em: order.impressao_cozinha_dispensada_em ?? null,
       }, trx);
       await this.orders.insertItems(replacement.id, items, trx);
       await this.orders.addHistory({ pedido_id: replacement.id, status_anterior: null, status_novo: 'PENDENTE', usuario_id: context.user.id, origem: 'PAINEL', motivo: 'Saldo do pedido #' + pedidoId }, trx);

@@ -1,4 +1,5 @@
 import { tabOrderService } from '../services/tabOrderService.js';
+import { printingService } from '../services/printingService.js';
 import { paginated, requestAuditContext, success } from './helpers.js';
 
 export const tabOrderController = {
@@ -6,6 +7,9 @@ export const tabOrderController = {
   async status(req, res) { return success(res, await tabOrderService.changeStatus(req.params.id, req.params.pedidoId, req.body, requestAuditContext(req))); },
   async deliver(req, res) {
     return success(res, await tabOrderService.changeStatus(req.params.id, req.params.pedidoId, { ...req.body, status: 'ENTREGUE' }, requestAuditContext(req)));
+  },
+  async choosePrint(req, res) {
+    return success(res, await printingService.chooseKitchenPrint(req.params.id, req.params.pedidoId, req.body.imprimir, requestAuditContext(req)));
   },
   async list(req, res) { return paginated(res, await tabOrderService.list(req.params.id, req.query), req.query.page, req.query.limit); },
   async detail(req, res) { return success(res, await tabOrderService.detail(req.params.id, req.params.pedidoId)); },

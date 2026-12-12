@@ -31,6 +31,7 @@ export const tabOrderCancelSchema = z.object({ versao: version, versao_pedido: v
 export const tabKitchenSchema = page.extend({ status: z.enum(['PENDENTE', 'EM_PREPARO', 'PRONTO_PARA_RETIRADA']).optional() }).strict();
 export const tabProductionSchema = z.object({ versao: version, versao_pedido: version, status: z.enum(['EM_PREPARO', 'PRONTO_PARA_RETIRADA', 'ENTREGUE']) }).strict();
 export const tabDeliverySchema = tabProductionSchema.omit({ status: true });
+export const tabKitchenPrintSchema = z.object({ imprimir: z.boolean() }).strict();
 
 const paymentAmount = z.string().regex(/^(0|[1-9]\d{0,9})(\.\d{1,2})?$/);
 export const tabRequestBillSchema = z.object({ versao: version }).strict();
