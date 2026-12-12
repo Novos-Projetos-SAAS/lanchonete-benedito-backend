@@ -28,6 +28,7 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
       expect(result.items[0]).toMatchObject({ tipo: 'RECEBIMENTO', origem: 'ENTREGA', metodo: 'PIX', valor: '21.00', pedido_subtotal: '20.00', pedido_taxa_entrega: '2.00', pedido_desconto: '1.00' });
       const service = new CashService({ repo });
       expect((await service.summary(shift.id, trx)).resumo).toMatchObject({ dinheiro_esperado: '100.00', recebimentos: '21.00' });
+      expect(await repo.detailedReport(null, trx, shift.id)).toEqual([expect.objectContaining({ tipo: 'RECEBIMENTO', valor: '21.00', produtos: '20.00', taxa_entrega: '2.00', descontos: '1.00', sem_composicao: '0.00' })]);
       throw rollback;
     })).rejects.toBe(rollback);
   });
@@ -118,6 +119,9 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
         { dia: day.dia, tipo: 'SUPRIMENTO', origem: 'CAIXA', metodo: 'DINHEIRO', vinculado: true, valor: '20.00', quantidade: '1' },
       ]));
       expect(await repo.report({ data_inicio: '2000-01-01', data_fim: '2000-01-02' })).toEqual([]);
+      const detailed = await repo.detailedReport({ data_inicio: day.dia, data_fim: day.dia }, trx);
+      expect(detailed).toEqual(expect.arrayContaining([expect.objectContaining({ tipo: 'RECEBIMENTO', vinculado: true, usuario_nome: user.nome, produtos: '35.50', taxa_entrega: '0.00' }), expect.objectContaining({ tipo: 'RECEBIMENTO', vinculado: false, usuario_id: null, produtos: '35.50' })]));
+      expect(await repo.closedForPeriod({ data_inicio: day.dia, data_fim: day.dia }, trx)).toEqual([expect.objectContaining({ id: shift.id, dinheiro_contado: '110.00' })]);
       throw rollback;
     })).rejects.toBe(rollback);
   });

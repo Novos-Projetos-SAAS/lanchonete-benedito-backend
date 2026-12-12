@@ -41,6 +41,23 @@ export class CashService {
   list(filters) { return this.repo.shifts(filters); }
   async movements(id, filters) { if (!await this.repo.shift(id)) throw missing(); return this.repo.movements(id, filters); }
   report(filters) { return this.repo.report(filters); }
+  consolidated(filters) {
+    return this.transaction(async trx => {
+      const movimentos = await this.repo.detailedReport(filters, trx);
+      const fechamentos = await this.repo.closedForPeriod(filters, trx);
+      if (movimentos.length > 5000 || fechamentos.length > 5000) throw new AppError('Relatorio muito extenso. Reduza o periodo.', 422, 'CASH_REPORT_LIMIT');
+      return { movimentos, fechamentos };
+    });
+  }
+  closedReport(id) {
+    return this.transaction(async trx => {
+      const data = await this.summary(id, trx);
+      if (data.caixa.status !== 'FECHADO') throw new AppError('Relatorio final disponivel apenas para caixa fechado.', 409, 'CASH_NOT_CLOSED');
+      const movimentos = await this.repo.detailedReport(null, trx, id);
+      if (movimentos.length > 5000) throw new AppError('Relatorio muito extenso. Consulte os movimentos paginados.', 422, 'CASH_REPORT_LIMIT');
+      return { ...data, movimentos };
+    });
+  }
   open(input, context) {
     return this.transaction(async (trx) => {
       const amount = centsToDecimal(decimalToCents(input.saldo_inicial));

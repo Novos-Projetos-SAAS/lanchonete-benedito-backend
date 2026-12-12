@@ -90,7 +90,7 @@ export function generateReportPdf({ metadata, filters, rows, totals, store, gene
       const perRow = landscape ? 4 : 3;
       const itemWidth = pageWidth() / perRow;
       totalEntries.forEach(([key, value], index) => {
-        const column = metadata.colunas_config.find((item) => item.chave === key);
+        const column = (metadata.totais_config ?? metadata.colunas_config).find((item) => item.chave === key);
         const x = doc.page.margins.left + (index % perRow) * itemWidth + 9;
         const y = boxTop + Math.floor(index / perRow) * 26 + 7;
         doc.font('Helvetica').fontSize(7.5).fillColor(COLORS.muted).text(column?.rotulo || key.replaceAll('_', ' '), x, y, { width: itemWidth - 18, lineBreak: false });
