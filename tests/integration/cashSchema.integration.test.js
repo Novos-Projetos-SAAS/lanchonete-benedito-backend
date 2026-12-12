@@ -84,6 +84,16 @@ describe.skipIf(!enabled)('caixa em banco de teste isolado', () => {
       const outside = await createOrder();
       await trx('pedidos').where({ id: outside.id }).update({ status_pagamento: 'PAGO' });
       expect(await trx('caixa_movimentos').where({ pedido_id: outside.id }).first()).toMatchObject({ caixa_id: null, valor: '35.50' });
+      const { rows: [day] } = await trx.raw("SELECT (criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text AS dia FROM caixa_movimentos WHERE pedido_id = ? ORDER BY id LIMIT 1", [order.id]);
+      const report = await repo.report({ data_inicio: day.dia, data_fim: day.dia });
+      expect(report).toEqual(expect.arrayContaining([
+        { dia: day.dia, tipo: 'RECEBIMENTO', origem: 'RETIRADA', metodo: 'DINHEIRO', vinculado: true, valor: '35.50', quantidade: '1' },
+        { dia: day.dia, tipo: 'RECEBIMENTO', origem: 'RETIRADA', metodo: 'DINHEIRO', vinculado: false, valor: '35.50', quantidade: '1' },
+        { dia: day.dia, tipo: 'ESTORNO', origem: 'RETIRADA', metodo: 'DINHEIRO', vinculado: true, valor: '35.50', quantidade: '1' },
+        { dia: day.dia, tipo: 'SANGRIA', origem: 'CAIXA', metodo: 'DINHEIRO', vinculado: true, valor: '10.00', quantidade: '1' },
+        { dia: day.dia, tipo: 'SUPRIMENTO', origem: 'CAIXA', metodo: 'DINHEIRO', vinculado: true, valor: '20.00', quantidade: '1' },
+      ]));
+      expect(await repo.report({ data_inicio: '2000-01-01', data_fim: '2000-01-02' })).toEqual([]);
       throw rollback;
     })).rejects.toBe(rollback);
   });

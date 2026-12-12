@@ -30,11 +30,13 @@ export class CashRepository extends TabRepository {
   }
   report(filters) {
     const db = this.database;
-    const day = db.raw("(criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text");
     const query = db('caixa_movimentos')
       .whereRaw("criado_em >= (?::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AND criado_em < ((?::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')", [filters.data_inicio, filters.data_fim])
       .select(db.raw("(criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text AS dia"), 'tipo', 'origem', 'metodo', db.raw('caixa_id IS NOT NULL AS vinculado'))
-      .sum('valor as valor').count('* as quantidade').groupBy(day, 'tipo', 'origem', 'metodo', db.raw('caixa_id IS NOT NULL')).orderBy(['dia', 'tipo', 'origem', 'metodo']);
+      .sum('valor as valor').count('* as quantidade')
+      // groupBy(raw, ...) trata o primeiro argumento como groupByRaw e ignora os demais.
+      .groupByRaw("(criado_em AT TIME ZONE 'America/Sao_Paulo')::date::text, tipo, origem, metodo, caixa_id IS NOT NULL")
+      .orderBy(['dia', 'tipo', 'origem', 'metodo', 'vinculado']);
     return query;
   }
 }
