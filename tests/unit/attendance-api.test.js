@@ -7,6 +7,7 @@ import { signValue } from '../../src/utils/crypto.js';
 import { authService } from '../../src/services/authService.js';
 import { tabPaymentService } from '../../src/services/tabPaymentService.js';
 import { tabOrderService } from '../../src/services/tabOrderService.js';
+import { tabService } from '../../src/services/tabService.js';
 import { cashService } from '../../src/services/cashService.js';
 import { printingService } from '../../src/services/printingService.js';
 import { WAITER_PERMISSIONS } from '../../src/config/constants.js';
@@ -20,6 +21,19 @@ const secure = req => {
   return req.set('Origin', env.allowedOrigins[0]).set('Cookie', ['ls_access=fixture', 'ls_csrf=' + token]).set('x-csrf-token', token);
 };
 describe('rotas de atendimento e caixa', () => {
+  it.each([
+    { currentUser: user(['mesas.listar']), includeTabTotal: false },
+    { currentUser: user(['mesas.listar', 'comandas.listar']), includeTabTotal: true },
+    { currentUser: { ...user([]), nivel: 'admin' }, includeTabTotal: true },
+  ])('condiciona o total da mesa à permissão de comandas ($includeTabTotal)', async ({ currentUser, includeTabTotal }) => {
+    vi.spyOn(authService, 'authenticate').mockResolvedValue(currentUser);
+    const list = vi.spyOn(tabService, 'listTables').mockResolvedValue({ items: [], total: 0 });
+
+    const response = await request(app).get(root + '/mesas').set('Cookie', 'ls_access=fixture');
+
+    expect(response.status).toBe(200);
+    expect(list).toHaveBeenCalledWith(expect.any(Object), includeTabTotal);
+  });
   it('protege a escolha de impressao da comanda com permissao, CSRF e booleano explicito', async () => {
     const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
     const print = vi.spyOn(printingService, 'chooseKitchenPrint').mockResolvedValue({ impressao_cozinha: 'DISPENSADA' });

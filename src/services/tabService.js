@@ -32,7 +32,7 @@ export class TabService {
     });
   }
 
-  listTables(filters) { return this.repository.listTables(filters); }
+  listTables(filters, includeTabTotal) { return this.repository.listTables(filters, includeTabTotal); }
   listTabs(filters) { return this.repository.listTabs(filters); }
 
   async detail(id) {

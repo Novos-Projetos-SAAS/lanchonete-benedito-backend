@@ -33,11 +33,14 @@ export class TabRepository {
     return { items, total: Number(total) };
   }
 
-  listTables(filters) {
+  listTables(filters, includeTabTotal = false) {
     const db = this.database;
-    const active = db('comandas').whereIn('status', ACTIVE_TAB_STATUSES).select('id', 'mesa_id', 'status').as('c');
+    const active = db('comandas').whereIn('status', ACTIVE_TAB_STATUSES).select('id', 'mesa_id', 'status');
+    if (includeTabTotal) active.select('total');
+    active.as('c');
     const query = db('mesas as m').leftJoin(active, 'm.id', 'c.mesa_id').select('m.*', 'c.id as comanda_id',
       db.raw("CASE WHEN NOT m.ativo THEN 'INATIVA' WHEN c.status = 'AGUARDANDO_PAGAMENTO' THEN 'FECHANDO' WHEN c.id IS NOT NULL THEN 'OCUPADA' ELSE 'LIVRE' END AS situacao"));
+    if (includeTabTotal) query.select('c.total as comanda_total');
     if (filters.situacao === 'INATIVA') query.where('m.ativo', false);
     if (filters.situacao === 'LIVRE') query.where('m.ativo', true).whereNull('c.id');
     if (filters.situacao === 'OCUPADA') query.where('m.ativo', true).where('c.status', 'ABERTA');
