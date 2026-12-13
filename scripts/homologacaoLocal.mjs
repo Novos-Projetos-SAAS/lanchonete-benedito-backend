@@ -49,6 +49,10 @@ function openHomologacaoDb(dbUrl) {
 async function main() {
   if (process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.VERCEL || process.env.CI) throw new HomologacaoError('Comando restrito ao terminal local.');
   if (process.argv.length > (reset || check || migrate || updateSeeds ? 3 : 2)) throw new HomologacaoError('Argumentos desconhecidos.');
+  const mobileOrigin = process.env.HOMOLOGACAO_SITE_URL;
+  if (mobileOrigin && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(mobileOrigin)) {
+    throw new HomologacaoError('HOMOLOGACAO_SITE_URL deve ser a origem HTTPS do túnel trycloudflare.com, sem barra final.');
+  }
   stage = 'arquivo';
   const content = await readFile(FILE);
   stage = 'configuracao';
@@ -127,7 +131,8 @@ async function main() {
     stdio: 'inherit',
     env: { ...os, DOTENV_CONFIG_PATH: ISOLATED_ENV, NODE_ENV: 'development', PORT: '3333', BENEDITO_LOCAL_HOMOLOGACAO: 'true',
       DATABASE_URL: dbUrl, DB_SSL_MODE: 'require', DB_POOL_MAX: '5', JWT_SECRET: randomBytes(48).toString('hex'),
-      ALLOWED_ORIGINS: 'http://localhost:3000', APP_PUBLIC_URL: 'http://localhost:3333', COOKIE_SAMESITE: 'lax',
+      ALLOWED_ORIGINS: ['http://localhost:3000', mobileOrigin].filter(Boolean).join(','),
+      APP_PUBLIC_URL: 'http://localhost:3333', COOKIE_SAMESITE: 'lax',
       PUSH_ENABLED: 'false', R2_ENABLED: 'false', QZ_ENABLED: 'false', TRUST_PROXY: '0' },
   });
   child.on('error', () => { console.error('Nao foi possivel iniciar a API local.'); process.exitCode = 1; });
