@@ -69,7 +69,8 @@ export class CatalogService {
     if (name === 'tipos-pao') validateBread(data);
     const db = this.repository.database;
     return db.transaction(async (trx) => {
-      const row = await this.repository.insert(name, data, trx);
+      const values = name === 'produtos' ? { ...data, ativo: true, disponivel_hoje: true } : data;
+      const row = await this.repository.insert(name, values, trx);
       if (name === 'produtos') await this.validateProductActivation(row, trx);
       await auditService.registrar({ trx, usuarioId: context.user.id, acao: `${name.toUpperCase()}.CRIAR`, descricao: `Cadastro criado em ${name}`, recursoTipo: name, recursoId: row.id, ...context, payload: { id: row.id } });
       return row;
