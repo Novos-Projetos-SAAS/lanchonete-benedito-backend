@@ -88,6 +88,10 @@ export function receiptLines(order, { columns = 32, secondCopy = false } = {}) {
 
 export function formatTextReceipt(order, options) { return `${receiptLines(order, options).join('\n')}\n`; }
 
+export function formatWrappedText(lines, columns = 32) {
+  return `${lines.flatMap(line => wrap(line, columns)).join('\n')}\n`;
+}
+
 export function formatHtmlReceipt(order) {
   const body = receiptLines(order, { columns: 23 }).map((line) => {
     const text = escapeHtml(line) || '&nbsp;';

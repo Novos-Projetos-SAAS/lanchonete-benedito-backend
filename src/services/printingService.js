@@ -7,21 +7,25 @@ import { auditService } from './auditService.js';
 import { AppError } from '../utils/AppError.js';
 import { randomToken, sha256 } from '../utils/crypto.js';
 import { sanitizeAuditPayload } from '../utils/sanitize.js';
-import { formatHtmlReceipt, formatTextReceipt } from '../printing/receiptFormatter.js';
+import { formatHtmlReceipt, formatTextReceipt, formatWrappedText } from '../printing/receiptFormatter.js';
 import { applyOperationalFilter, assertOperationalRelease } from '../payments/orderPaymentPolicy.js';
 import { firstPrintKey, kitchenPrintState } from '../printing/kitchenPrintState.js';
 import { tabService } from './tabService.js';
+import { tabPaymentService } from './tabPaymentService.js';
+import { tabReceiptLines } from './thermalReceiptService.js';
 import { domainEvents } from '../realtime/domainEvents.js';
+
+const DOCUMENT_PRINT_TYPES = ['TESTE', 'EXTRATO'];
 
 export function filterOperationalPrintJobs(query, trx) {
   return query.where((eligible) => eligible
-    .where((test) => test.where({ tipo: 'TESTE' }).whereNull('pedido_id'))
+    .where((document) => document.whereIn('tipo', DOCUMENT_PRINT_TYPES).whereNull('pedido_id'))
     .orWhereExists(applyOperationalFilter(trx('pedidos').select(trx.raw('1')).whereRaw('pedidos.id = impressoes.pedido_id'))
       .where((order) => order.whereNull('pedidos.comanda_id').orWhereNot('pedidos.status', 'CANCELADO'))));
 }
 
 export async function lockPrintOrder(trx, job, { skipLocked = false, requireRelease = true } = {}) {
-  if (job.tipo === 'TESTE' && job.pedido_id == null) return null;
+  if (job.pedido_id == null && DOCUMENT_PRINT_TYPES.includes(job.tipo)) return null;
   if (job.pedido_id == null) throw new AppError('Trabalho sem pedido vinculado.', 409, 'INVALID_PRINT_ORDER');
   const query = trx('pedidos').where({ id: job.pedido_id }).forUpdate();
   const order = await (skipLocked ? query.skipLocked() : query).first();
@@ -35,6 +39,23 @@ export async function lockPrintOrder(trx, job, { skipLocked = false, requireRele
 
 export function formatPrintTest(snapshot) {
   return `${STORE_NAME.toUpperCase()}\nTESTE DE IMPRESSAO\n${new Date(snapshot.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n0123456789\n\n`;
+}
+
+export function formatPrintJobText(job, { snapshot = job.payload_snapshot, columns = 32 } = {}) {
+  if (job.tipo === 'TESTE') return formatPrintTest(snapshot);
+  if (job.tipo === 'EXTRATO') {
+    if (!Array.isArray(snapshot?.linhas)) throw new AppError('Extrato de impressão inválido.', 409, 'INVALID_PRINT_STATEMENT');
+    return formatWrappedText(snapshot.linhas, columns);
+  }
+  return formatTextReceipt(snapshot, { columns, secondCopy: job.tipo === 'REIMPRESSAO' });
+}
+
+async function configuredPrintDestination(trx, message, code) {
+  const config = await trx('configuracoes_loja').first('metodo_impressao', 'nome_impressora');
+  const destination = config?.metodo_impressao;
+  const legacyReady = destination === 'AGENTE_LEGADO' && env.PRINT_AGENT_TOKEN && config.nome_impressora;
+  if (destination !== 'ANDROID_BLUETOOTH' && !legacyReady) throw new AppError(message, 503, code);
+  return destination;
 }
 
 const QZ_SAFE_DEFAULT_OPTIONS = Object.freeze({
@@ -110,12 +131,7 @@ export class PrintingService {
         return { impressao_cozinha: 'DISPENSADA' };
       }
 
-      const config = await trx('configuracoes_loja').first('metodo_impressao', 'nome_impressora');
-      const destination = config?.metodo_impressao;
-      const legacyReady = destination === 'AGENTE_LEGADO' && env.PRINT_AGENT_TOKEN && config.nome_impressora;
-      if (destination !== 'ANDROID_BLUETOOTH' && !legacyReady) {
-        throw new AppError('A impressora da cozinha ainda não está configurada.', 503, 'KITCHEN_PRINTER_UNAVAILABLE');
-      }
+      const destination = await configuredPrintDestination(trx, 'A impressora da cozinha ainda não está configurada.', 'KITCHEN_PRINTER_UNAVAILABLE');
       const table = await trx('comandas as c').leftJoin('mesas as m', 'm.id', 'c.mesa_id').where('c.id', tabId).first('m.numero as mesa_numero');
       const [job] = await trx('impressoes').insert({
         pedido_id: order.id, tipo: 'COMANDA', origem: 'MANUAL', destino: destination, status: 'PENDENTE',
@@ -126,6 +142,33 @@ export class PrintingService {
       return { impressao_cozinha: 'NA_FILA' };
     });
     if (!result.idempotent_replay) domainEvents.emit('atendimento_atualizado', { comanda_id: tabId });
+    return result;
+  }
+
+  async requestTabStatement(tabId, key, context) {
+    const dedupKey = `extrato:${tabId}:${context.user.id}:${sha256(key)}`;
+    const result = await this.dbProvider().transaction(async (trx) => {
+      const existingJob = () => trx('impressoes').where({ dedup_key: dedupKey }).first('id', 'status');
+      const previous = await existingJob();
+      if (previous) return { ...previous, idempotent_replay: true };
+
+      const statement = await tabPaymentService.statement(tabId, trx);
+      const destination = await configuredPrintDestination(trx, 'Configure a impressora em Impressões para enviar o extrato.', 'STATEMENT_PRINTER_UNAVAILABLE');
+      const [inserted] = await trx('impressoes').insert({
+        pedido_id: null, tipo: 'EXTRATO', origem: 'MANUAL', destino: destination, status: 'PENDENTE',
+        dedup_key: dedupKey, disponivel_em: trx.fn.now(), solicitado_por_usuario_id: context.user.id,
+        payload_snapshot: { comanda_id: tabId, linhas: tabReceiptLines(statement) },
+      }).onConflict('dedup_key').ignore().returning(['id', 'status']);
+      if (!inserted) {
+        const job = await existingJob();
+        if (!job) throw new AppError('Não foi possível confirmar a impressão.', 409, 'PRINT_REQUEST_CONFLICT');
+        return { ...job, idempotent_replay: true };
+      }
+
+      await tabService.record(trx, context, 'comanda', tabId, 'SOLICITAR_IMPRESSAO_EXTRATO', { impressao_id: inserted.id });
+      return inserted;
+    });
+    if (!result.idempotent_replay) domainEvents.emit('impressao_disponivel', { job_id: result.id });
     return result;
   }
 
@@ -185,8 +228,8 @@ export class PrintingService {
       const leaseToken = randomToken(32);
       const leaseUntil = new Date(Date.now() + env.PRINT_LEASE_SECONDS * 1000);
       const [reserved] = await trx('impressoes').where({ id: job.id }).update({ status: 'EM_PROCESSAMENTO', tentativas: job.tentativas + 1, lease_ate: leaseUntil, lease_token_hash: sha256(leaseToken), atualizado_em: trx.fn.now() }).returning('*');
-      const order = job.payload_snapshot?.itens ? job.payload_snapshot : job.tipo === 'TESTE' ? job.payload_snapshot : await this.orders.detail(job.pedido_id, trx);
-      const text = job.tipo === 'TESTE' ? formatPrintTest(order) : formatTextReceipt(order, { secondCopy: job.tipo === 'REIMPRESSAO' });
+      const snapshot = DOCUMENT_PRINT_TYPES.includes(job.tipo) || job.payload_snapshot?.itens ? job.payload_snapshot : await this.orders.detail(job.pedido_id, trx);
+      const text = formatPrintJobText(job, { snapshot });
       return { id: reserved.id, pedido_id: reserved.pedido_id, tentativa: reserved.tentativas, lease_token: leaseToken, lease_ate: leaseUntil, formato: 'texto', conteudo: text };
     });
   }
@@ -214,8 +257,8 @@ export class PrintingService {
       const job = await trx('impressoes').where({ id: candidate.id, status: 'PENDENTE' }).forUpdate().first();
       if (!job || String(job.pedido_id) !== String(candidate.pedido_id) || job.tipo !== candidate.tipo
         || (job.tipo !== 'TESTE' && job.destino !== 'AGENTE_LEGADO')) throw new AppError('Trabalho indisponivel para QZ.', 409, 'INVALID_PRINT_JOB');
-      const snapshot = job.payload_snapshot?.itens ? job.payload_snapshot : current;
-      const text = job.tipo === 'TESTE' ? formatPrintTest(job.payload_snapshot) : formatTextReceipt(snapshot, { secondCopy: job.tipo === 'REIMPRESSAO' });
+      const snapshot = DOCUMENT_PRINT_TYPES.includes(job.tipo) || job.payload_snapshot?.itens ? job.payload_snapshot : current;
+      const text = formatPrintJobText(job, { snapshot });
       const request = validateQzRequest(data.request, text);
       const signer = createSign('RSA-SHA512'); signer.update(sha256(request)); signer.end();
       const signature = signer.sign(env.QZ_PRIVATE_KEY, 'base64');

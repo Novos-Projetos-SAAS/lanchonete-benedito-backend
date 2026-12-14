@@ -121,16 +121,15 @@ export class TabPaymentService {
     });
   }
 
-  async statement(id) {
-    return this.tabs.database.transaction(async (trx) => {
-      const locked = await this.tabs.tab(id, trx, true);
-      if (!locked) throw new AppError('Comanda nao encontrada.', 404, 'TAB_NOT_FOUND');
-      const comanda = await this.tabs.detail(id, trx);
-      const pedidos = await trx('pedidos').where({ comanda_id: id }).whereNot('status', 'CANCELADO').select('id', 'status', 'total', 'criado_em').orderBy('id');
-      const items = pedidos.length ? await trx('itens_pedido').whereIn('pedido_id', pedidos.map((p) => p.id)).select('id', 'pedido_id', 'produto_nome_snapshot', 'segundo_sabor_nome_snapshot', 'categoria_nome_snapshot', 'tipo_produto_snapshot', 'tipo_pao_nome_snapshot', 'quantidade', 'subtotal', 'observacoes').orderBy('id') : [];
-      const extras = items.length ? await trx('itens_pedido_adicionais').whereIn('item_pedido_id', items.map((i) => i.id)).select('id', 'item_pedido_id', 'nome_snapshot', 'quantidade_por_unidade').orderBy('id') : [];
-      return { comanda, pedidos: pedidos.map((p) => ({ ...p, itens: items.filter((i) => String(i.pedido_id) === String(p.id)).map((i) => ({ ...i, adicionais: extras.filter((e) => String(e.item_pedido_id) === String(i.id)) })) })), fechamento: await this.receipt(id, trx) };
-    });
+  async statement(id, trx) {
+    if (!trx) return this.tabs.database.transaction(connection => this.statement(id, connection));
+    const locked = await this.tabs.tab(id, trx, true);
+    if (!locked) throw new AppError('Comanda nao encontrada.', 404, 'TAB_NOT_FOUND');
+    const comanda = await this.tabs.detail(id, trx);
+    const pedidos = await trx('pedidos').where({ comanda_id: id }).whereNot('status', 'CANCELADO').select('id', 'status', 'total', 'criado_em').orderBy('id');
+    const items = pedidos.length ? await trx('itens_pedido').whereIn('pedido_id', pedidos.map((p) => p.id)).select('id', 'pedido_id', 'produto_nome_snapshot', 'segundo_sabor_nome_snapshot', 'categoria_nome_snapshot', 'tipo_produto_snapshot', 'tipo_pao_nome_snapshot', 'quantidade', 'subtotal', 'observacoes').orderBy('id') : [];
+    const extras = items.length ? await trx('itens_pedido_adicionais').whereIn('item_pedido_id', items.map((i) => i.id)).select('id', 'item_pedido_id', 'nome_snapshot', 'quantidade_por_unidade').orderBy('id') : [];
+    return { comanda, pedidos: pedidos.map((p) => ({ ...p, itens: items.filter((i) => String(i.pedido_id) === String(p.id)).map((i) => ({ ...i, adicionais: extras.filter((e) => String(e.item_pedido_id) === String(i.id)) })) })), fechamento: await this.receipt(id, trx) };
   }
 
   methods() { return this.tabs.database('metodos_pagamento').where({ ativo: true }).whereIn('codigo', LOCAL_PAYMENT_CODES).select('id', 'codigo', 'nome').orderBy('ordem_exibicao').orderBy('id'); }

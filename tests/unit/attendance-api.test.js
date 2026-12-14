@@ -21,6 +21,23 @@ const secure = req => {
   return req.set('Origin', env.allowedOrigins[0]).set('Cookie', ['ls_access=fixture', 'ls_csrf=' + token]).set('x-csrf-token', token);
 };
 describe('rotas de atendimento e caixa', () => {
+  it('protege a impressão do extrato e valida a chave antes de enfileirar', async () => {
+    const auth = vi.spyOn(authService, 'authenticate').mockResolvedValue(user(['comandas.listar']));
+    const print = vi.spyOn(printingService, 'requestTabStatement').mockResolvedValue({ id: '10', status: 'PENDENTE' });
+    const path = root + '/comandas/2/extrato/impressao';
+    const chave = randomUUID();
+
+    expect((await secure(request(app).post(path)).send({ chave })).status).toBe(403);
+    auth.mockResolvedValue(user(['comandas.listar', 'impressoes.solicitar']));
+    expect((await request(app).post(path).send({ chave })).status).toBe(403);
+    expect((await secure(request(app).post(path)).send({ chave: 'inválida' })).status).toBe(422);
+    expect(print).not.toHaveBeenCalled();
+
+    const response = await secure(request(app).post(path)).send({ chave });
+    expect(response.status).toBe(201);
+    expect(response.body.data).toEqual({ id: '10', status: 'PENDENTE' });
+    expect(print).toHaveBeenCalledWith('2', chave, expect.objectContaining({ user: expect.objectContaining({ id: '1' }) }));
+  });
   it.each([
     { currentUser: user(['mesas.listar']), includeTabTotal: false },
     { currentUser: user(['mesas.listar', 'comandas.listar']), includeTabTotal: true },

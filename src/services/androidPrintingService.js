@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
 import { getDb } from '../database/connection.js';
-import { formatTextReceipt } from '../printing/receiptFormatter.js';
 import { OrderRepository } from '../repositories/orderRepository.js';
-import { filterOperationalPrintJobs, formatPrintTest, lockPrintOrder } from './printingService.js';
+import { filterOperationalPrintJobs, formatPrintJobText, lockPrintOrder } from './printingService.js';
 import { domainEvents } from '../realtime/domainEvents.js';
 import { AppError } from '../utils/AppError.js';
 import { randomToken, sha256 } from '../utils/crypto.js';
@@ -224,9 +223,7 @@ export class AndroidPrintingService {
         lease_ate: leaseUntil, lease_token_hash: sha256(leaseToken), envio_iniciado_em: null, resultado: null, atualizado_em: trx.fn.now(),
       }).returning('*');
       const snapshot = reserved.payload_snapshot;
-      const text = reserved.tipo === 'TESTE'
-        ? formatPrintTest(snapshot)
-        : formatTextReceipt(snapshot, { columns: device.bobina_mm === 80 ? 48 : 32, secondCopy: reserved.tipo === 'REIMPRESSAO' });
+      const text = formatPrintJobText(reserved, { columns: device.bobina_mm === 80 ? 48 : 32 });
       return {
         id: reserved.id, pedido_id: reserved.pedido_id, tipo: reserved.tipo, tentativa: reserved.tentativas,
         lease_token: leaseToken, lease_ate: leaseUntil, conteudo_texto: text, payload_snapshot: sanitizeAuditPayload(snapshot),

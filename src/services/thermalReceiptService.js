@@ -39,6 +39,7 @@ export function tabReceiptLines(data) {
     }
     if (fechamento.estorno) lines.push(separator, 'ESTORNO INTEGRAL: ' + money(fechamento.estorno.total), time(fechamento.estorno.estornado_em),
       'Caixa #' + fechamento.estorno.caixa_id + ' | Operador #' + fechamento.estorno.usuario_id, 'Motivo: ' + fechamento.estorno.motivo);
+    lines.push('SALDO: ' + money(0));
   }
   return lines;
 }

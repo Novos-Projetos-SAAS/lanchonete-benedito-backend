@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { tabPaymentController } from '../controllers/tabPaymentController.js';
-import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema, tabRefundSchema } from '../validators/tabSchemas.js';
+import { tabRequestBillSchema, tabReopenSchema, tabCloseSchema, tabRefundSchema, tabPrintStatementSchema } from '../validators/tabSchemas.js';
 import { tabOrderController } from '../controllers/tabOrderController.js';
 import { tabOrderParamsSchema, tabOrderSchema, tabOrderCancelSchema, tabItemCancelSchema, tabKitchenSchema, tabProductionSchema, tabDeliverySchema, tabKitchenPrintSchema } from '../validators/tabSchemas.js';
 import { tabController } from '../controllers/tabController.js';
@@ -39,6 +39,8 @@ tabRoutes.post('/comandas/:id/pedidos/:pedidoId/cancelar', permission('comandas.
 tabRoutes.get('/comandas-metodos-pagamento', permission('comandas.fechar'), asyncHandler(tabPaymentController.methods));
 tabRoutes.get('/comandas/:id/termico.pdf', permission('comandas.listar'), params, validate(thermalQuerySchema, 'query'), asyncHandler(tabPaymentController.thermalPdf));
 tabRoutes.get('/comandas/:id/extrato', permission('comandas.listar'), params, asyncHandler(tabPaymentController.statement));
+tabRoutes.post('/comandas/:id/extrato/impressao', permission('comandas.listar'), permission('impressoes.solicitar'),
+  params, validate(tabPrintStatementSchema), asyncHandler(tabPaymentController.printStatement));
 tabRoutes.post('/comandas/:id/solicitar-pagamento', permission('comandas.fechar'), params, validate(tabRequestBillSchema), asyncHandler(tabPaymentController.request));
 tabRoutes.post('/comandas/:id/reabrir', permission('comandas.fechar'), params, validate(tabReopenSchema), asyncHandler(tabPaymentController.reopen));
 tabRoutes.post('/comandas/:id/fechar', permission('comandas.fechar'), params, validate(tabCloseSchema), asyncHandler(tabPaymentController.close));
