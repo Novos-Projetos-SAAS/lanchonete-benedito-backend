@@ -101,6 +101,19 @@ export class InfinitepayRepository {
     return this.updateQueue(table, row, { estado: permanent || row.tentativas >= 5 ? 'FALHOU' : 'PENDENTE', lease_token: null, lease_ate: null, ultimo_erro: code, disponivel_em: new Date(Date.now() + Math.min(300000, 5000 * 2 ** row.tentativas)) });
   }
 
+  // Include future retries and active leases too. Only a definitively empty
+  // snapshot may skip the regular transaction and reconciliation checks.
+  async hasPendingWork() {
+    const result = await this.database.raw(`
+      SELECT EXISTS (SELECT 1 FROM infinitepay_tentativas
+                      WHERE estado IN ('CRIANDO', 'AGUARDANDO_CRIACAO', 'AGUARDANDO_PAGAMENTO'))
+          OR EXISTS (SELECT 1 FROM infinitepay_inbox WHERE estado IN ('PENDENTE', 'PROCESSANDO'))
+          OR EXISTS (SELECT 1 FROM eventos_outbox WHERE estado IN ('PENDENTE', 'PROCESSANDO'))
+          AS pending
+    `);
+    return result.rows[0]?.pending;
+  }
+
   async maintainAttempts() {
     const db = this.database;
     const candidates = await db('infinitepay_tentativas').where((query) => query.where((stalled) => stalled.where({ estado: 'CRIANDO' }).where('criacao_iniciada_em', '<', new Date(Date.now() - 60000))).orWhere((expired) => expired.whereIn('estado', ['AGUARDANDO_PAGAMENTO', 'AGUARDANDO_CRIACAO']).where('valid_until', '<', db.fn.now()))).orderBy('criado_em').limit(100).select('id', 'pedido_id');
@@ -112,6 +125,7 @@ export class InfinitepayRepository {
       if (stalled) await this.updateAttempt(row.id, { estado: 'CRIACAO_INCERTA', ultimo_erro: 'CHECKOUT_INTERRUPTED' }, trx);
       else if (expired) await this.updateAttempt(row.id, { estado: 'EXPIRADO' }, trx);
     });
+    return candidates.length;
   }
 
   async listPayments({ page = 1, limit = 10, data_inicio, data_fim }) {

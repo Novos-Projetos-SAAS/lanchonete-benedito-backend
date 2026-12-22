@@ -7,6 +7,7 @@ import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { requestContext } from './middlewares/requestContext.js';
+import { resourceMetrics } from './middlewares/resourceMetrics.js';
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
 import { publicRoutes } from './routes/publicRoutes.js';
 import { authRoutes } from './routes/authRoutes.js';
@@ -22,8 +23,15 @@ export function createApp() {
   app.set('trust proxy', env.TRUST_PROXY);
   app.disable('x-powered-by');
   app.use(requestContext);
+  if (env.RESOURCE_METRICS_ENABLED) app.use(resourceMetrics.middleware);
   app.use(pinoHttp({
     logger,
+    customLogLevel(req, res, error) {
+      if (error || res.statusCode >= 500) return 'error';
+      if (res.statusCode >= 400) return 'warn';
+      const path = req.originalUrl?.split('?')[0];
+      return req.method === 'GET' && ['/api/v1/health', '/api/v1/ready', '/api/v1/loja/status', '/api/v1/cardapio', '/api/v1/metodos-pagamento'].includes(path) ? 'silent' : 'info';
+    },
     genReqId: (req) => req.id,
     serializers: {
       req: (req) => ({ id: req.id, method: req.method, path: safeRequestPath(req.url), remoteAddress: req.remoteAddress }),

@@ -22,7 +22,11 @@ export class DomainOutboxService {
   }
 
   async flush(limit = 10) {
-    try { for (let index = 0; index < limit && await this.processNext(); index += 1) { /* bounded post-commit delivery */ } }
+    let processed = 0;
+    try {
+      while (processed < limit && await this.processNext()) processed += 1;
+      return processed;
+    }
     catch (error) { logger.warn({ code: error.code ?? 'OUTBOX_UNAVAILABLE' }, 'Eventos aguardando processamento duravel'); }
   }
 }

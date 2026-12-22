@@ -1,3 +1,4 @@
+import { catalogService } from '../services/catalogService.js';
 import { DateTime } from 'luxon';
 import { infinitepayPaymentService } from '../services/infinitepayPaymentService.js';
 import { infinitepayConfigService } from '../services/infinitepayConfigService.js';
@@ -23,7 +24,11 @@ export const infinitepayController = {
   },
   async webhook(req, res) { await infinitepayPaymentService.ingest(req.body, 'WEBHOOK'); return success(res, { recebido: true }); },
   async configuration(_req, res) { return success(res, await infinitepayConfigService.read()); },
-  async updateConfiguration(req, res) { return success(res, await infinitepayConfigService.update(req.body, requestAuditContext(req))); },
+  async updateConfiguration(req, res) {
+    const result = await infinitepayConfigService.update(req.body, requestAuditContext(req));
+    catalogService.paymentCache.clear();
+    return success(res, result);
+  },
   async list(req, res) {
     const query = { ...req.query };
     if (query.data_inicio) query.data_inicio = DateTime.fromISO(query.data_inicio, { zone: 'America/Sao_Paulo' }).startOf('day').toUTC().toISO();

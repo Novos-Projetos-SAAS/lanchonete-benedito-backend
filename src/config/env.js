@@ -11,6 +11,7 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(2).default(0),
   BODY_LIMIT: z.string().default('256kb'),
   LOG_LEVEL: z.string().default('info'),
+  RESOURCE_METRICS_ENABLED: booleanString,
   TZ: z.literal('America/Sao_Paulo').default('America/Sao_Paulo'),
   DATABASE_URL: z.string().optional(),
   DATABASE_TEST_URL: z.string().optional(),

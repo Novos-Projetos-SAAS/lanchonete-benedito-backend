@@ -6,7 +6,9 @@ import { decryptPushSecret } from '../utils/crypto.js';
 import { canReceiveNotifications } from '../services/notificationAccess.js';
 import { applyOperationalFilter, isOperationallyReleased } from '../payments/orderPaymentPolicy.js';
 
-let timer;
+import { offHoursBatch } from '../workers/offHoursBatch.js';
+import { createAdaptiveWorker } from '../workers/adaptiveWorker.js';
+
 let configured = false;
 
 export function pushConfiguration() {
@@ -91,16 +93,30 @@ export async function processNextPush(db = getDb(), dependencies = {}) {
   });
 }
 
+export async function processPushBatch(next = processNextPush) {
+  for (let index = 0; index < 20; index += 1) {
+    const result = await next();
+    if (!result.processed) return index > 0 || result.reason !== 'empty';
+  }
+  return true;
+}
+
+async function hasPendingPush() {
+  const row = await getDb()('entregas_push').where({ status: 'PENDENTE' }).first('id');
+  return Boolean(row);
+}
+
+const worker = createAdaptiveWorker(env.PUSH_POLL_INTERVAL_MS, () => offHoursBatch(processPushBatch, hasPendingPush), (error) => {
+  logger.error({ err: error }, 'Falha no worker Web Push');
+});
+
 export function startPushWorker() {
-  if (!pushConfiguration().habilitado || !env.DATABASE_URL || timer) {
+  if (!pushConfiguration().habilitado || !env.DATABASE_URL) {
     if (!pushConfiguration().habilitado) logger.warn('Web Push desabilitado: pedidos continuarao funcionando com inbox e Socket.IO.');
     else if (!env.DATABASE_URL) logger.warn('Worker Web Push aguardando configuracao do banco.');
     return;
   }
-  const run = async () => { try { for (let index = 0; index < 20; index += 1) { const result = await processNextPush(); if (!result.processed) break; } } catch (error) { logger.error({ err: error }, 'Falha no worker Web Push'); } };
-  timer = setInterval(run, env.PUSH_POLL_INTERVAL_MS);
-  timer.unref();
-  run();
+  worker.start();
 }
 
-export function stopPushWorker() { if (timer) clearInterval(timer); timer = undefined; }
+export async function stopPushWorker() { await worker.stop(); }

@@ -3,6 +3,7 @@
 
 
 
+import { resourceMetrics } from './middlewares/resourceMetrics.js';
 import http from 'node:http';
 import { app } from './app.js';
 import { env, validateRuntimeEnv } from './config/env.js';
@@ -14,18 +15,27 @@ import { startInfinitepayWorkers, stopInfinitepayWorkers } from './workers/infin
 
 validateRuntimeEnv();
 const server = http.createServer(app);
-attachSocket(server);
+const io = attachSocket(server);
+if (resourceMetrics) resourceMetrics.socketCount = () => io.engine.clientsCount;
 startPushWorker();
 startInfinitepayWorkers();
 
 server.listen(env.PORT, env.NODE_ENV !== 'production' && process.env.BENEDITO_LOCAL_HOMOLOGACAO === 'true' ? '127.0.0.1' : undefined, () => logger.info({ port: env.PORT }, 'API iniciada'));
 
+let closing = false;
 async function shutdown(signal) {
+  if (closing) return;
+  closing = true;
   logger.info({ signal }, 'Encerrando API');
-  stopPushWorker();
-  const stopped = stopInfinitepayWorkers();
-  server.close(async () => { await stopped; await closeDb(); process.exit(0); });
-  setTimeout(() => process.exit(1), 10000).unref();
+  setTimeout(() => process.exit(1), 25000).unref();
+  try {
+    await Promise.all([stopPushWorker(), stopInfinitepayWorkers(), io.close()]);
+    await closeDb();
+    process.exit(0);
+  } catch {
+    logger.error('Falha ao encerrar API');
+    process.exit(1);
+  }
 }
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));

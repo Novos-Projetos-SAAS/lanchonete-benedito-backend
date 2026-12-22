@@ -1,3 +1,4 @@
+import { monitorStore } from '../services/storeEconomy.js';
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { env } from '../config/env.js';
@@ -90,6 +91,7 @@ export function attachSocket(server) {
     scheduleTokenExpiry(socket);
   });
 
+  const stopStore = monitorStore(admin);
   const stopRevalidation = startAdminSocketRevalidation(admin);
 
   const publico = io.of('/publico');
@@ -120,6 +122,7 @@ export function attachSocket(server) {
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    stopStore();
     stopRevalidation();
     Object.entries(handlers).forEach(([event, handler]) => domainEvents.off(event, handler));
   };

@@ -2,14 +2,17 @@
 import { storeService } from '../services/storeService.js';
 import { requestAuditContext, success } from './helpers.js';
 
+import { invalidateStore, publicStoreStatus } from '../services/storeEconomy.js';
+
+function storeUpdated(res, result) {
+    invalidateStore();
+    return success(res, result);
+}
+
 export const storeController = {
 
     async publicStatus(_req, res) {
-        const status = await storeService.status();
-
-        // Remove os dados administrativos da resposta pública.
-        delete status.config;
-
+        const status = await publicStoreStatus();
         return success(res, status);
     },
 
@@ -22,7 +25,7 @@ export const storeController = {
     },
 
     async updateConfig(req, res) {
-        return success(
+        return storeUpdated(
             res,
             await storeService.updateConfig(
                 req.body,
@@ -36,7 +39,7 @@ export const storeController = {
 
         // Novo contrato: modo explícito de funcionamento.
         if (req.body.modo_operacao !== undefined) {
-            return success(
+            return storeUpdated(
                 res,
                 await storeService.updateOperationMode(
                     req.body.modo_operacao,
@@ -48,7 +51,7 @@ export const storeController = {
         // Contrato antigo:
         // true = automático
         // false = fechado manualmente
-        return success(
+        return storeUpdated(
             res,
             await storeService.updateStatus(
                 req.body.aceitar_pedidos,
@@ -65,7 +68,7 @@ export const storeController = {
     },
 
     async replaceSchedules(req, res) {
-        return success(
+        return storeUpdated(
             res,
             await storeService.replaceSchedules(
                 req.body.horarios,
