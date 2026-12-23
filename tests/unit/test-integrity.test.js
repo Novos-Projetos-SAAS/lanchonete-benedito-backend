@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASELINE_MIGRATIONS as migrationNames } from '../../src/database/migrationGuard.js';
+import { EXPECTED_MIGRATIONS as migrationNames } from '../../src/database/testIntegrity.js';
 import { BEVERAGE_IMAGES_SEED, seedFiles } from '../../src/database/seeds/seedManifest.js';
 import {
     MIGRATION_CHECKSUM_UNVERIFIABLE,

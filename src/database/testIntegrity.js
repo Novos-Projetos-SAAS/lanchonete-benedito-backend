@@ -2,7 +2,11 @@ import { matchesSeedChecksum } from './seeds/seedChecksum.js';
 import { BASELINE_MIGRATIONS } from './migrationGuard.js';
 import { BEVERAGE_IMAGES_SEED, seedFiles } from './seeds/seedManifest.js';
 
-export const EXPECTED_MIGRATION_TOTAL = BASELINE_MIGRATIONS.length;
+export const EXPECTED_MIGRATIONS = Object.freeze([
+  ...BASELINE_MIGRATIONS,
+  '023_replicar_lanches_tradicionais.js',
+]);
+export const EXPECTED_MIGRATION_TOTAL = EXPECTED_MIGRATIONS.length;
 export const EXPECTED_SEED_TOTAL = seedFiles.length;
 export const MIGRATION_CHECKSUM_UNVERIFIABLE = 'CHECKSUM_MIGRATION_NAO_VERIFICAVEL';
 

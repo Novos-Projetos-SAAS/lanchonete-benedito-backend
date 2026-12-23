@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { resolveHomologacaoUrl, HomologacaoError, pendingHomologacaoSeeds, safeHomologacaoDiagnostic } from './homologacaoConfig.mjs';
 import pg from 'pg';
 import knex from 'knex';
-import { BASELINE_MIGRATIONS } from '../src/database/migrationGuard.js';
+import { EXPECTED_MIGRATIONS } from '../src/database/testIntegrity.js';
 import { loadSeedDescriptors } from '../src/database/seeds/seedManifest.js';
 import { applySeedDescriptor } from '../src/database/seeds/applySeedDescriptor.js';
 import { cadastrarBebidas } from './cadastrarBebidas.mjs';
@@ -70,9 +70,9 @@ async function main() {
     stage = 'migrations';
     const { rows: history } = await client.query('SELECT name FROM public.knex_migrations ORDER BY id');
     const names = history.map(row => row.name);
-    const exact = JSON.stringify(names) === JSON.stringify(BASELINE_MIGRATIONS);
+    const exact = JSON.stringify(names) === JSON.stringify(EXPECTED_MIGRATIONS);
     const knownPrefix = names.length >= 17
-      && JSON.stringify(names) === JSON.stringify(BASELINE_MIGRATIONS.slice(0, names.length));
+      && JSON.stringify(names) === JSON.stringify(EXPECTED_MIGRATIONS.slice(0, names.length));
     if (!exact && !(migrate && knownPrefix)) throw new HomologacaoError('Historico de migrations divergente. Se estiver entre a migration 017 e a 020, use npm run homologacao:migrate. Nenhuma alteracao realizada.');
     stage = 'seeds';
     const descriptors = await loadSeedDescriptors();
@@ -85,12 +85,12 @@ async function main() {
       if (exact) { console.log('Migrations de homologacao em dia.'); return; }
       stage = 'migracao de homologacao';
       const local = (await readdir(resolve('src/database/migrations'))).filter(name => name.endsWith('.js')).sort();
-      if (JSON.stringify(local) !== JSON.stringify(BASELINE_MIGRATIONS)) throw new HomologacaoError('Manifesto local de migrations divergente.');
+      if (JSON.stringify(local) !== JSON.stringify(EXPECTED_MIGRATIONS)) throw new HomologacaoError('Manifesto local de migrations divergente.');
       const db = openHomologacaoDb(dbUrl);
       try {
         await db.migrate.latest();
         const after = await db('knex_migrations').orderBy('id').pluck('name');
-        if (JSON.stringify(after) !== JSON.stringify(BASELINE_MIGRATIONS)) throw new HomologacaoError('Historico apos migracao divergente.');
+        if (JSON.stringify(after) !== JSON.stringify(EXPECTED_MIGRATIONS)) throw new HomologacaoError('Historico apos migracao divergente.');
         console.log('Migrations pendentes aplicadas apenas ao banco de homologacao. Nenhuma seed executada.');
       } finally { await db.destroy(); }
       return;
@@ -124,7 +124,7 @@ async function main() {
       stage = 'seeds';
       throw new HomologacaoError('Seed do Garcom pendente. Execute npm run homologacao:seed-garcom.');
     }
-    console.log('Banco de homologacao confirmado; TLS, ' + BASELINE_MIGRATIONS.length + ' migrations e ' + applied.length + ' seeds verificados.');
+    console.log('Banco de homologacao confirmado; TLS, ' + EXPECTED_MIGRATIONS.length + ' migrations e ' + applied.length + ' seeds verificados.');
     if (pending.length) console.log('Imagens de bebidas pendentes. Execute npm run homologacao:seeds quando o catalogo estiver preparado.');
     if (check) return;
     if (reset) {
