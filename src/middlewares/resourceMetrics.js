@@ -10,6 +10,7 @@ export function createResourceMetrics() {
   const context = new AsyncLocalStorage();
   const routes = new Map();
   let sql = 0;
+  let httpSql = 0;
   let active = 0;
   let peak = 0;
   let cpu = process.cpuUsage();
@@ -18,7 +19,10 @@ export function createResourceMetrics() {
   function countQuery() {
     sql++;
     const request = context.getStore();
-    if (request) request.sql++;
+    if (request && !request.completed) {
+      request.sql++;
+      httpSql++;
+    }
   }
 
   function middleware(req, res, next) {
@@ -29,9 +33,11 @@ export function createResourceMetrics() {
       res.off('finish', complete);
       res.off('close', complete);
       active--;
+      request.completed = true;
       const base = prefixes.has(req.baseUrl) ? req.baseUrl : '';
       const key = typeof req.route?.path === 'string'
-        ? `${req.method} ${base}${req.route.path}` : 'unmatched';
+        ? `${req.method} ${base}${req.route.path}` : req.method === 'OPTIONS' && res.statusCode === 204
+          ? 'OPTIONS preflight' : 'unmatched';
       const row = routes.get(key) ?? { route: key, count: 0, failures: 0, bytes: 0, sql: 0, totalMs: 0 };
       row.count++;
       if (!res.writableFinished || res.statusCode >= 500) row.failures++;
@@ -58,10 +64,11 @@ export function createResourceMetrics() {
     const endpoints = Array.from(routes.values(), ({ totalMs, ...row }) => ({
       ...row, meanMs: Math.round(totalMs / row.count),
     }));
-    const sample = { endpoints, sql, active, peak, rss: process.memoryUsage().rss,
+    const sample = { endpoints, sql, httpSql, backgroundSql: sql - httpSql, active, peak, rss: process.memoryUsage().rss,
       cpuPercent: Math.round(100 * cpuMs / Math.max(1, elapsed)) };
     routes.clear();
     sql = 0;
+    httpSql = 0;
     peak = active;
     return sample;
   }

@@ -3,7 +3,6 @@ import { logger } from '../config/logger.js';
 import { infinitepayPaymentService } from '../services/infinitepayPaymentService.js';
 import { domainOutboxService } from '../services/domainOutboxService.js';
 
-import { offHoursBatch } from './offHoursBatch.js';
 import { createAdaptiveWorker } from './adaptiveWorker.js';
 
 export async function processInfinitepayWork({ payments = infinitepayPaymentService, outbox = domainOutboxService } = {}) {
@@ -17,8 +16,24 @@ export async function processInfinitepayWork({ payments = infinitepayPaymentServ
   return attempts !== 0 || processed > 0 || events !== 0 || Boolean(initial);
 }
 
-const runBatch = () => offHoursBatch(processInfinitepayWork, () => infinitepayPaymentService.repo.hasPendingWork());
-const worker = createAdaptiveWorker(5000, runBatch, (error) => {
+export function createInfinitepayBatch({ payments = infinitepayPaymentService, outbox = domainOutboxService } = {}) {
+  let idle = true;
+  return async () => {
+    if (idle) {
+      try {
+        if (await payments.repo.hasPendingWork() === false) return false;
+      } catch {
+        // A failed probe cannot postpone maintenance, reconciliation or delivery.
+      }
+    }
+    idle = false;
+    const busy = await processInfinitepayWork({ payments, outbox });
+    idle = !busy;
+    return busy;
+  };
+}
+
+const worker = createAdaptiveWorker(5000, createInfinitepayBatch(), (error) => {
   if (error.code !== '42P01') logger.warn({ code: error.code ?? 'PAYMENT_WORKER_UNAVAILABLE' }, 'Processamento financeiro aguardando recuperacao');
 });
 

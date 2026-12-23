@@ -11,16 +11,31 @@ export class AuthRepository {
       .select('u.*', 'n.nome as nivel_nome').first();
   }
 
-  async findActiveUserWithPermissions(id, trx = this.database) {
-    const user = await trx('usuarios as u').join('niveis_acesso as n', 'n.id', 'u.nivel_acesso_id')
+  activeUserQuery(id, trx) {
+    const permissions = trx('permissoes_usuarios as pu').join('permissoes as p', 'p.id', 'pu.permissao_id')
+      .whereColumn('pu.usuario_id', 'u.id').select(trx.raw('json_agg(p.nome)')).as('permissoes');
+    return trx('usuarios as u').join('niveis_acesso as n', 'n.id', 'u.nivel_acesso_id')
       .where({ 'u.id': id, 'u.ativo': true, 'n.ativo': true }).whereNull('u.deletado_em')
-      .select('u.id', 'u.nome', 'u.email', 'n.nome as nivel').first();
+      .select('u.id', 'u.nome', 'u.email', 'n.nome as nivel', permissions);
+  }
+
+  async readUser(query) {
+    const user = await query.first();
     if (!user) return null;
-    const rows = await trx('permissoes_usuarios as pu').join('permissoes as p', 'p.id', 'pu.permissao_id')
-      .where('pu.usuario_id', id).select('p.nome');
-    const permissions = rows.map((row) => row.nome);
+    const permissions = user.permissoes ?? [];
     if (user.nivel === 'garcom') permissions.push(...WAITER_PERMISSIONS);
     return { ...user, permissoes: [...new Set(permissions)] };
+  }
+
+  findActiveUserWithPermissions(id, trx = this.database) {
+    return this.readUser(this.activeUserQuery(id, trx));
+  }
+
+  findAuthenticatedUser(id, sessionId) {
+    const db = this.database;
+    return this.readUser(this.activeUserQuery(id, db)
+      .join('sessoes as s', 's.usuario_id', 'u.id')
+      .where('s.id', sessionId).whereNull('s.revogada_em').where('s.expira_em', '>', db.fn.now()));
   }
 
   upgradePasswordHash(userId, previousHash, newHash, trx = this.database) {
@@ -41,7 +56,6 @@ export class AuthRepository {
 
   createSession(data, trx = this.database) { return trx('sessoes').insert(data); }
   findSessionForUpdate(id, trx) { return trx('sessoes').where({ id }).forUpdate().first(); }
-  findActiveSession(id, userId, trx = this.database) { return trx('sessoes').where({ id, usuario_id: userId }).whereNull('revogada_em').where('expira_em', '>', trx.fn.now()).first(); }
   updateSession(id, data, trx = this.database) { return trx('sessoes').where({ id }).update(data); }
   revokeAll(userId, trx = this.database) { return trx('sessoes').where({ usuario_id: userId }).whereNull('revogada_em').update({ revogada_em: trx.fn.now() }); }
 }

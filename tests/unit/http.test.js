@@ -32,6 +32,10 @@ describe('HTTP sem banco', () => {
     expect(normalizeRequestId(hostile)).not.toBe(hostile.trim());
   });
   it('aplica CORS com credenciais somente a origem permitida', async () => {
+    const preflight = (origin) => request(app).options('/api/v1/health')
+      .set('Origin', origin).set('Access-Control-Request-Method', 'GET');
+    await preflight('http://localhost:3000').expect(204).expect('Access-Control-Max-Age', '600');
+    await preflight('https://untrusted.invalid').expect(403);
     const allowed = await request(app).get('/api/v1/health')
       .set('Origin', 'http://localhost:3000')
       .expect(200);

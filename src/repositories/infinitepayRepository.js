@@ -106,7 +106,8 @@ export class InfinitepayRepository {
   async hasPendingWork() {
     const result = await this.database.raw(`
       SELECT EXISTS (SELECT 1 FROM infinitepay_tentativas
-                      WHERE estado IN ('CRIANDO', 'AGUARDANDO_CRIACAO', 'AGUARDANDO_PAGAMENTO'))
+                      WHERE estado IN ('CRIANDO', 'AGUARDANDO_CRIACAO')
+                         OR (estado = 'AGUARDANDO_PAGAMENTO' AND valid_until <= CURRENT_TIMESTAMP))
           OR EXISTS (SELECT 1 FROM infinitepay_inbox WHERE estado IN ('PENDENTE', 'PROCESSANDO'))
           OR EXISTS (SELECT 1 FROM eventos_outbox WHERE estado IN ('PENDENTE', 'PROCESSANDO'))
           AS pending

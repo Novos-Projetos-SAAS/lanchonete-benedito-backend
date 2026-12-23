@@ -39,7 +39,7 @@ export function createApp() {
     },
   }));
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({ origin(origin, callback) { if (!origin || env.allowedOrigins.includes(origin)) return callback(null, true); return callback(new AppError('Origem nao autorizada.', 403, 'ORIGIN_NOT_ALLOWED')); }, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], exposedHeaders: ['Content-Disposition'] }));
+  app.use(cors({ origin(origin, callback) { if (!origin || env.allowedOrigins.includes(origin)) return callback(null, true); return callback(new AppError('Origem nao autorizada.', 403, 'ORIGIN_NOT_ALLOWED')); }, credentials: true, maxAge: 600, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], exposedHeaders: ['Content-Disposition'] }));
   app.use(express.json({ limit: env.BODY_LIMIT }));
   app.use(cookieParser());
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi));

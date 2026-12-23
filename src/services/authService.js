@@ -46,11 +46,9 @@ export class AuthService {
     let payload;
     try { payload = jwt.verify(accessToken, this.requireSecret(), { issuer: STORE_SLUG, audience: 'admin' }); }
     catch { throw new AppError('Sessao invalida ou expirada.', 401, 'INVALID_SESSION'); }
-    const [user, session] = await Promise.all([
-      this.repository.findActiveUserWithPermissions(payload.sub),
-      this.repository.findActiveSession(payload.sid, payload.sub),
-    ]);
-    if (!user || !session) throw new AppError('Sessao revogada ou usuario inativo.', 401, 'INVALID_SESSION');
+    if (!payload.sub || !payload.sid) throw new AppError('Sessao invalida ou expirada.', 401, 'INVALID_SESSION');
+    const user = await this.repository.findAuthenticatedUser(payload.sub, payload.sid);
+    if (!user) throw new AppError('Sessao revogada ou usuario inativo.', 401, 'INVALID_SESSION');
     return { ...user, sessionId: payload.sid };
   }
 
